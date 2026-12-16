@@ -29,3 +29,23 @@ test('an urgent guest report removes the lesson from feed and playback',async({p
   expect(feed.total).toBe(5)
   expect((await request.get('/api/v1/media/rainbow/rainbow.mp4')).status()).toBe(404)
 })
+
+test('Explore keeps the full search prompt and language selector usable on small phones',async({page})=>{
+  await page.goto('/')
+  await page.getByRole('button',{name:'Explore',exact:true}).click()
+  const input=page.getByPlaceholder('Find something fun')
+  for(const width of [320,390,480]){
+    await page.setViewportSize({width,height:800})
+    await expect(input).toBeVisible()
+    expect(await input.evaluate(el=>{
+      const ctx=document.createElement('canvas').getContext('2d')!
+      ctx.font=getComputedStyle(el).font
+      return ctx.measureText(el.getAttribute('placeholder')!).width <= el.clientWidth
+    })).toBe(true)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width)
+  }
+  await input.fill('whale')
+  await expect(page.locator('.grid .tile')).toHaveCount(1)
+  await page.getByLabel('Video language').selectOption('hi')
+  await expect(page.locator('.grid .tile')).toHaveCount(0)
+})

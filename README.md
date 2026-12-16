@@ -50,3 +50,5 @@ For each of creator-portal and admin-portal, copy its .env.example to .env.local
 - content/source contains vector scene code and scripts. To regenerate locally install piper-tts 1.9.2 and numpy, run python voice.py with the path to the Piper en_US-ljspeech-medium ONNX model and adjacent JSON, then npm ci and npm run render in that directory. The narration model uses the [public domain LJ Speech dataset](https://keithito.com/LJ-Speech-Dataset/). The accompaniment is synthesized in voice.py.
 
 See [Database access and local emulator tests](database/README.md) for Firestore setup, query limitations and recovery guidance.
+
+See [API examples and Postman setup](api-docs/README.md) for the read-only guest checks and role-specific requests.
