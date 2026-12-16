@@ -18,11 +18,18 @@ Live credit data was unavailable. No new paid services were configured.
 - Added two browser checks against a temporary API and SQLite catalog. Verified five guest plays, replay, shared link gating, urgent report removal and denial of the original media URL. Both passed twice consecutively with a phone viewport and Hindi browser locale. See [web setup](web/README.md).
 - No Firebase studio project configuration was supplied. Real Google login and role grants remain untested. No Android emulator or physical device was available for this checkpoint.
 
+## Firestore checkpoint
+
+- Confirmed all seven jobs passed for 58c8561, including the Android build and [debug APK artifact](https://github.com/artificialintelligenceai2031-bot/MYfirstProject/actions/runs/49771779716/artifacts/16985751719). The artifact expires after seven days and targets the local emulator API.
+- Reproduced and fixed a startup failure where an empty Firestore transaction selected the SQLite code path. Checked reads, queries and writes against Google's local emulator.
+- Added deny-all client rules and a [repeatable database check](database/README.md) in CI. Default backend run passed 19 tests with five emulator-only cases skipped. The separate emulator run passed all 12 cases (seven API and five rules tests). No live resources were changed. Current credit balance was unavailable.
+- Next independent development task is generating the Postman collection from the FastAPI schema and validating the documented requests. Check the latest workflow before starting.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.
 2. Follow README.md and test playback, five distinct guest videos, reporting, parental consent, time limits and profile switching on an emulator and a low-memory device. The APK has only been built locally. No physical-device test or release signing yet.
-3. Exercise a private upload through the scanner, review, approval, HLS playback and emergency removal. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Complete database documentation, Postman export, deployment and cost guidance. Validate automation against sandbox providers before enabling it.
+3. Exercise a private upload through the scanner, review, approval, HLS playback and emergency removal. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Complete Postman export, deployment and cost guidance. Validate automation against sandbox providers before enabling it.
 4. Resolve cross-device restrictions, guardian verification, country controls, child safety review, licensing, accessibility and supervised usability checks before release. Review all policy drafts. The six bundled development lessons require human sign-off before any public use.
 
 This is an initial development build. Google login, live moderation, cloud integration, store submission and public access have not been validated end to end. See documentation/quality.md and documentation/release.md.

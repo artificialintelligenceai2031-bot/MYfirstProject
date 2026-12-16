@@ -49,7 +49,7 @@ class Unit:
         document_id(uid)
         if (table, uid) in self.changes:
             value = self.changes[table, uid]
-        elif self.tx:
+        elif self.tx is not None:
             value = firestore().collection(table).document(uid).get(transaction=self.tx).to_dict()
         else:
             row = self.conn.execute("SELECT body FROM docs WHERE t=? AND id=?", (table, uid)).fetchone()
@@ -59,7 +59,7 @@ class Unit:
         return value
 
     def rows(self, table, **filters):
-        if self.tx:
+        if self.tx is not None:
             from google.cloud.firestore_v1.base_query import FieldFilter
             query = firestore().collection(table)
             for field, value in filters.items():
@@ -91,7 +91,7 @@ class Unit:
 
     def flush(self):
         for (table, uid), row in self.changes.items():
-            if self.tx:
+            if self.tx is not None:
                 ref = firestore().collection(table).document(uid)
                 if row is None:
                     self.tx.delete(ref)

@@ -1,0 +1,45 @@
+# Pibzu database
+
+The local API uses SQLite. Its docs table is keyed by collection and document ID, with a JSON body. Setting PIBZU_FIRESTORE=1 selects Firestore Native using Application Default Credentials. Use a dedicated project per environment. Do not import personal information into tests.
+
+## Access and validation
+
+All apps read and write through FastAPI, even for the guest catalog. The Firestore rules in this directory deny every client operation, including authenticated requests. The Python server SDK uses IAM and bypasses those rules. Protect its identity and check API permissions independently. The API uses Pydantic contracts in [models.py](../backend/models.py), route-level authorization and transaction-scoped document updates in [storage.py](../backend/storage.py). A transaction conflict returns HTTP 409. Refresh state before retrying and reuse the same idempotency key for an unchanged creation request.
+
+The rules are source files. Terraform provisions the database and IAM separately. To apply rules after approval, compare existing rules first and use the Firebase CLI from this directory with an explicit project ID and the firestore:rules target. The deny-all policy will disable any other direct Firestore clients sharing that database.
+
+## Verify locally
+
+Activate the backend Python environment and install its requirements, FFmpeg, curl and JDK 21. From the repository root run:
+
+```sh
+./database/check.sh
+```
+
+The script verifies the Google emulator archive against its pinned SHA-256, starts a temporary emulator on 127.0.0.1 port 8191, runs the API and rules tests, and stops the process. FIRESTORE_ARCHIVE may point to a cached copy of the same tarball. API tests use synthetic identities, a fresh demo project per test and local media. They exercise review transitions with an injected scanner verdict. Anonymous REST probes directly test denial of list, read, update and delete requests. This does not verify production IAM, Google OAuth, a real scanner, live backup restoration or production query performance.
+
+## Records and indexes
+
+Every record carries a string id. The following describes implemented data, including fields used for lookups. Treat all rows as private except the API's explicit response projections.
+
+| Collections | Record contents and lookup fields |
+| --- | --- |
+| users, parental_consents | Firebase UID key, verification flag or consent decision, timestamp and policy version |
+| child_profiles | Owner UID, nickname, avatar, age group, optional grade, languages, topics and nested parental settings |
+| creators, teachers | Registration, country, status and review decision keyed by UID |
+| video_assets, videos | Upload owner, byte offsets and type. Video creator_id, status, approved_by, publication times, asset reference, metadata and optional quiz |
+| categories, languages, curriculums, country_settings | Identifier, name and active flag |
+| app_settings | Initialization marker and configuration including guest limit, maintenance and design choices |
+| reactions, bookmarks | Profile and video pair, reaction or saved state. Query by profile_id or video_id |
+| comments | Author, optional profile_id, video_id, text and moderation status |
+| reports, moderation_logs, audit_logs | Review target, decision or reason, status, actor where applicable and timestamps |
+| automation_jobs, request_keys | Job status and generation inputs. Request digest and target ID for idempotency |
+| deletion_requests | UID key, request state and timestamp for operator processing |
+
+API queries currently use document lookups and equality filters supported by automatic single-field indexes. Sorting and slicing occur in application memory. No custom composite indexes are deployed. The emulator cannot validate production index requirements. Measure read counts, replace full scans with indexed cursor queries and exercise large deletion batches in staging before scaling.
+
+## Retention and recovery
+
+Profile removal clears dependent interactions. Account deletion creates a pending operator request. See [the deletion worker](../backend/delete_account.py) for identity and storage cleanup. Audit retention, upload expiry, request-key expiry and deletion deadlines need operator and legal approval. No automatic expiry is claimed for those records.
+
+[Terraform](../infrastructure/core.tf) specifies deletion protection, point-in-time recovery and daily database backups retained for seven days. For a recovery drill, restore into a separate restricted database, deny client access, verify counts, consent state and media references, and reconcile post-backup deletions and quarantines before allowing any reads. Restoring Firestore does not restore Firebase Authentication or media blobs. Keep publishing disabled until those systems agree. Record the measured recovery time and data loss window. Never point a test restore at production clients.

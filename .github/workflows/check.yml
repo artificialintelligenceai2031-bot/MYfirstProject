@@ -24,6 +24,11 @@ jobs:
       - run: python documentation/check_android.py && python documentation/check_captions.py
       - run: python -m pytest -q
         working-directory: backend
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: ./database/check.sh
       - run: python -m unittest -v
         working-directory: automation
       - run: docker build --file backend/Dockerfile --tag pibzu-api:ci .

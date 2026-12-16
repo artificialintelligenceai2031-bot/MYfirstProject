@@ -1,5 +1,8 @@
 """Exercise real routes + local persistence. Only verifier outputs are injected in unit tests."""
+import os
 import subprocess
+import uuid
+
 from datetime import datetime, timedelta, timezone
 from time import time
 
@@ -7,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import media
+import storage
 from access import Principal, identity
 from main import app, hits
 from storage import unit
@@ -21,10 +25,19 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setenv("PIBZU_MEDIA_DIR", str(tmp_path / "store"))
     for name in ("PIBZU_FIRESTORE", "PIBZU_MEDIA_BUCKET", "PIBZU_REVIEW_URL", "K_SERVICE", "PIBZU_PUBLIC_URL"):
         monkeypatch.delenv(name, raising=False)
+    if os.getenv("PIBZU_TEST_FIRESTORE") == "1":
+        # Never use a real project, ADC, or a user-specified endpoint in this suite.
+        monkeypatch.setenv("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8191")
+        monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "demo-pibzu-" + uuid.uuid4().hex[:12])
+        monkeypatch.setenv("PIBZU_FIRESTORE", "1")
+        storage.firestore.cache_clear()
     hits.clear()
     with TestClient(app, base_url=URL) as client:
         yield client
     app.dependency_overrides.clear()
+    if os.getenv("PIBZU_TEST_FIRESTORE") == "1":
+        storage.firestore().close()
+        storage.firestore.cache_clear()
 
 
 def sign_in(uid, *roles, adult=True, age_seconds=0):

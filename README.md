@@ -48,3 +48,5 @@ For each of creator-portal and admin-portal, copy its .env.example to .env.local
 - [Draft policies](legal/README.md), [safeguarding](documentation/safeguarding.md) and [usability study plan](documentation/usability.md)
 - infrastructure contains Terraform and automation contains n8n workflows and Python workers. Review IAM, moderation services, costs, and operator responsibilities before provisioning anything.
 - content/source contains vector scene code and scripts. To regenerate locally install piper-tts 1.9.2 and numpy, run python voice.py with the path to the Piper en_US-ljspeech-medium ONNX model and adjacent JSON, then npm ci and npm run render in that directory. The narration model uses the [public domain LJ Speech dataset](https://keithito.com/LJ-Speech-Dataset/). The accompaniment is synthesized in voice.py.
+
+See [Database access and local emulator tests](database/README.md) for Firestore setup, query limitations and recovery guidance.
