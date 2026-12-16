@@ -1,0 +1,78 @@
+{
+  "name": "Pibzu \u2022 Science video generation",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Editorial input",
+      "position": [
+        0,
+        0
+      ],
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "entry",
+              "type": "string"
+            },
+            {
+              "name": "revision",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "8e8506e7-ac87-534a-8670-308763da3b08"
+    },
+    {
+      "name": "Science video generation",
+      "position": [
+        320,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://pibzu-worker:8200/run/science",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { entry: $json.entry, revision: $json.revision } }}",
+        "options": {
+          "timeout": 2400000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          }
+        }
+      },
+      "id": "7a69290c-a9b4-5504-b766-c5c2006d737c"
+    }
+  ],
+  "connections": {
+    "Editorial input": {
+      "main": [
+        [
+          {
+            "node": "Science video generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

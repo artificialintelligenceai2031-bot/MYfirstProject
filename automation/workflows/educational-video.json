@@ -1,0 +1,78 @@
+{
+  "name": "Pibzu \u2022 Educational video generation",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Editorial input",
+      "position": [
+        0,
+        0
+      ],
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "entry",
+              "type": "string"
+            },
+            {
+              "name": "revision",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "242cc6f9-bdd2-5614-9a13-196106bfeb1c"
+    },
+    {
+      "name": "Educational video generation",
+      "position": [
+        320,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://pibzu-worker:8200/run/education",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { entry: $json.entry, revision: $json.revision } }}",
+        "options": {
+          "timeout": 2400000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          }
+        }
+      },
+      "id": "1d215390-c3da-5421-84d2-a6807b145f6e"
+    }
+  ],
+  "connections": {
+    "Editorial input": {
+      "main": [
+        [
+          {
+            "node": "Educational video generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

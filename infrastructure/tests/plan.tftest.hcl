@@ -1,0 +1,72 @@
+mock_provider "google" {}
+
+variables {
+  project_id = "pibzu-validation"
+}
+
+run "bootstrap" {
+  command = plan
+  assert {
+    condition     = length(google_cloud_run_v2_service.app) == 0 && length(google_cloud_run_v2_service_iam_member.public_edge) == 0
+    error_message = "Bootstrap may not expose a service."
+  }
+  assert {
+    condition     = google_storage_bucket.media.public_access_prevention == "enforced" && google_firestore_database.app.delete_protection_state == "DELETE_PROTECTION_ENABLED"
+    error_message = "Private storage and deletion protection are required."
+  }
+}
+
+run "private" {
+  command = plan
+  variables {
+    images  = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    api_url = "https://api.invalid"
+  }
+  assert {
+    condition     = length(google_cloud_run_v2_service.app) == 1 && length(google_cloud_run_v2_service_iam_member.public_edge) == 0
+    error_message = "API deploys privately by default."
+  }
+}
+
+run "reject_unapproved_exposure" {
+  command = plan
+  variables {
+    images     = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    api_url    = "https://api.invalid"
+    edge_hosts = { api = "api.invalid" }
+  }
+  expect_failures = [google_cloud_run_v2_service_iam_member.public_edge["api"]]
+}
+
+run "approved_edge" {
+  command = plan
+  variables {
+    images                 = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", creator = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/creator@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    api_url                = "https://api.invalid"
+    edge_hosts             = { api = "api.invalid", creator = "studio.invalid" }
+    review_url             = "https://review.invalid"
+    app_check              = true
+    public_launch_approved = true
+    schedule_due           = true
+    alert_email            = "operations@example.invalid"
+    billing_account        = "000000-000000-000000"
+  }
+  assert {
+    condition     = !google_compute_backend_service.edge["api"].enable_cdn && google_compute_backend_service.edge["creator"].enable_cdn
+    error_message = "Never cache private API media at the edge."
+  }
+}
+
+run "managed_reviewer" {
+  command = plan
+  variables {
+    images       = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    api_url      = "https://api.invalid"
+    review_image = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/review@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    review_model = "candidate-review-model"
+  }
+  assert {
+    condition     = length(google_cloud_run_v2_service.review) == 1 && google_storage_bucket.staging[0].public_access_prevention == "enforced"
+    error_message = "Stage private review files only in the isolated bucket."
+  }
+}

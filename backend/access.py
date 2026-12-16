@@ -1,0 +1,159 @@
+"""Authenticate with Google's verifiers. No login by client-provided role, email or user ID."""
+import hashlib
+import json
+import os
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Query, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from models import Config
+from storage import Unit, check, document_id, key, now, unit
+
+auth_scheme = HTTPBearer(auto_error=False)
+firebase_lock = threading.Lock()
+
+
+@dataclass
+class Principal:
+    uid: str = ""
+    roles: set[str] = field(default_factory=set)
+    verified_claim: bool = False
+    auth_time: int = 0
+
+    @property
+    def admin(self):
+        return bool(self.roles & {"admin", "super_admin"})
+
+    @property
+    def reviewer(self):
+        return self.admin or "moderator" in self.roles
+
+    @property
+    def automation(self):
+        return "automation" in self.roles
+
+    def require(self):
+        check(self.uid, "Please sign in", 401)
+        return self.uid
+
+    def recent(self):
+        self.require()
+        check(time.time() - self.auth_time < 300, "Please sign in with Google again", 401)
+
+    def user(self, db):
+        self.require()
+        check(not self.automation)
+        check(not db.get("deletion_requests", self.uid), "Account deletion pending")
+        row = db.get("users", self.uid)
+        if row is None:
+            row = db.put("users", {"created_at": now(), "adult_verified": False}, self.uid)
+        if self.verified_claim and not row["adult_verified"]:
+            row = db.put("users", {**row, "adult_verified": True})
+        return row
+
+    def adult(self, db):
+        check(self.user(db)["adult_verified"], "Independent adult verification required")
+
+    def parent(self, db, write=False):
+        self.adult(db)
+        if write:
+            self.recent()
+        consent = db.get("parental_consents", self.uid)
+        check(consent and consent["accepted"], "Parental consent required")
+
+    def creator(self, db):
+        self.require()
+        if self.automation:
+            check(settings(db)["automation_enabled"], "Automation disabled")
+            return {"name": "Pibzu Studio"}
+        self.adult(db)
+        row = db.get("creators", self.uid)
+        check(row and row["status"] == "APPROVED", "Creator verification required")
+        return row
+
+
+def identity(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(auth_scheme)):
+    if not credentials:
+        check("authorization" not in request.headers, "Bearer token required", 401)
+        return Principal()
+    token = credentials.credentials
+    email = os.getenv("PIBZU_AUTOMATION_EMAIL")
+    audience = os.getenv("PIBZU_AUTOMATION_AUDIENCE")
+    if email and audience:
+        from google.auth.transport.requests import Request as GoogleRequest
+        from google.oauth2.id_token import verify_oauth2_token
+        try:
+            claims = verify_oauth2_token(token, GoogleRequest(), audience=audience)
+        except Exception:
+            claims = {}
+        if claims.get("email") == email and claims.get("email_verified") is True:
+            return Principal("service-" + claims["sub"], {"automation"})
+    import firebase_admin
+    from firebase_admin import app_check, auth
+    try:
+        with firebase_lock:
+            try:
+                firebase_admin.get_app()
+            except ValueError:
+                firebase_admin.initialize_app()
+        claims = auth.verify_id_token(token, check_revoked=True)
+        if os.getenv("PIBZU_APP_CHECK") == "1":
+            app_check.verify_token(request.headers.get("X-Firebase-AppCheck", ""))
+    except Exception:
+        raise HTTPException(401, "Unable to verify Google sign-in or application")
+    check(claims["firebase"]["sign_in_provider"] == "google.com" and claims.get("email_verified"),
+          "Verified Google account required", 401)
+    roles = set(claims.get("roles", [])) & {"admin", "super_admin", "moderator"}
+    return Principal(document_id(claims["uid"]), roles, claims.get("adult_verified") is True,
+                     claims["auth_time"])
+
+
+def database():
+    with unit() as db:
+        yield db
+
+
+DB = Annotated[Unit, Depends(database, scope="function")]
+User = Annotated[Principal, Depends(identity)]
+
+
+class Page:
+    def __init__(self, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100)):
+        self.offset = offset
+        self.limit = limit
+
+    def __call__(self, items, transform=lambda x: x):
+        return {"items": [transform(x) for x in items[self.offset:self.offset+self.limit]], "total": len(items)}
+
+
+Paging = Annotated[Page, Depends()]
+
+
+def settings(db):
+    row = db.get("app_settings", "config")
+    return {**Config().model_dump(), **{k: v for k, v in (row or {}).items() if k != "id"}}
+
+
+def intended_id(db, request, uid, payload):
+    """Bind a retried creation to the same ID, reject reuse with different input."""
+    token = request.headers.get("Idempotency-Key")
+    if not token:
+        return key()
+    check(len(token) <= 128, "Invalid idempotency key", 422)
+    digest = hashlib.sha256(json.dumps([uid, request.url.path, token]).encode()).hexdigest()
+    fingerprint = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
+    record = db.get("request_keys", digest)
+    if record:
+        check(record["hash"] == fingerprint, "Idempotency key already used", 409)
+        return record["target"]
+    target = key()
+    db.put("request_keys", {"owner": uid, "target": target, "hash": fingerprint, "created_at": now()}, digest)
+    return target
+
+
+def base_url(request):
+    return (os.getenv("PIBZU_PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/api/v1"

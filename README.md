@@ -1,0 +1,50 @@
+# pibzu · Little Videos. Big Wonders.
+
+Android-first animated learning platform in development. Start with [the project checkpoint](PROGRESS.md). Internal evaluation only. Public use by children requires independent content review, safety, privacy and release sign-off.
+
+![Browser viewer with Pibu on a Moon mission](design-assets/viewer.png)
+
+## Local guest experience
+
+Use Python 3.12, FFmpeg with ffprobe, and Node 24. From the repository root in two terminals:
+
+```sh
+cd backend
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pytest -q
+uvicorn main:app --port 8100 --no-access-log
+```
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+Open localhost port 3000. FastAPI serves interactive documentation at port 8100 under /docs. The viewer proxies /api to the local service. The development API initializes SQLite and six original English lessons from content/videos.json. Use a fresh database with PIBZU_TRUSTED_CATALOG=0 to exclude them. Docker disables import by default. The local seed is for evaluation only.
+
+## Android
+
+Install JDK 17, Android SDK 36 and build tools 35.0.0. Set ANDROID_HOME and run the following from android-app.
+
+```sh
+./gradlew testDebugUnitTest assembleDebug
+./gradlew installDebug
+```
+
+Use the standard emulator with the API running on the host. The test APK is app/build/outputs/apk/debug/app-debug.apk. For a USB device use adb reverse tcp:8100 tcp:8100 and override -Ppibzu.debugApi=http://127.0.0.1:8100/ with an appropriate debug network policy. For release set pibzu.api to the HTTPS backend root and pibzu.host to the verified domain before running ./gradlew bundleRelease. Configure signing separately. The default release host intentionally cannot resolve.
+
+## Authenticated areas
+
+Create a dedicated Firebase test project with Google sign-in and register the clients, OAuth origins and Android signing fingerprints. Supply server credentials via Application Default Credentials outside Git. Set Gradle properties with the pibzu. prefix for webClientId, firebaseAppId, firebaseApiKey, firebaseProject and policy. For web set VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_AUTH_DOMAIN and VITE_FIREBASE_APP_ID in web/.env.local. No substitute login is provided. Adult verification, role grants and guardian consent are separate steps. Use synthetic test accounts only.
+
+For each of creator-portal and admin-portal, copy its .env.example to .env.local, configure Firebase and API access, then run npm ci and npm run dev there. Both use studio-ui. See [media processing](backend/MEDIA.md) before attempting uploads.
+
+## Resources
+
+- [Architecture](documentation/architecture.md), [journeys](documentation/journeys.md), [quality checks](documentation/quality.md) and [release planning](documentation/release.md)
+- [Draft policies](legal/README.md), [safeguarding](documentation/safeguarding.md) and [usability study plan](documentation/usability.md)
+- infrastructure contains Terraform and automation contains n8n workflows and Python workers. Review IAM, moderation services, costs, and operator responsibilities before provisioning anything.
+- content/source contains vector scene code and scripts. To regenerate locally install piper-tts 1.9.2 and numpy, run python voice.py with the path to the Piper en_US-ljspeech-medium ONNX model and adjacent JSON, then npm ci and npm run render in that directory. The narration model uses the [public domain LJ Speech dataset](https://keithito.com/LJ-Speech-Dataset/). The accompaniment is synthesized in voice.py.

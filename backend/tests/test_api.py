@@ -1,0 +1,231 @@
+"""Exercise real routes + local persistence. Only verifier outputs are injected in unit tests."""
+import subprocess
+from datetime import datetime, timedelta, timezone
+from time import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+import media
+from access import Principal, identity
+from main import app, hits
+from storage import unit
+
+URL = "http://testserver/api/v1/"
+
+
+@pytest.fixture
+def client(monkeypatch, tmp_path):
+    monkeypatch.setenv("PIBZU_DB", str(tmp_path / "test.sqlite"))
+    monkeypatch.setenv("PIBZU_TRUSTED_CATALOG", "1")
+    monkeypatch.setenv("PIBZU_MEDIA_DIR", str(tmp_path / "store"))
+    for name in ("PIBZU_FIRESTORE", "PIBZU_MEDIA_BUCKET", "PIBZU_REVIEW_URL", "K_SERVICE", "PIBZU_PUBLIC_URL"):
+        monkeypatch.delenv(name, raising=False)
+    hits.clear()
+    with TestClient(app, base_url=URL) as client:
+        yield client
+    app.dependency_overrides.clear()
+
+
+def sign_in(uid, *roles, adult=True, age_seconds=0):
+    app.dependency_overrides[identity] = lambda: Principal(uid, set(roles), adult, int(time())-age_seconds)
+
+
+def test_guest_catalog_and_stream(client):
+    data = client.get("feed?limit=2").json()
+    assert [r["id"] for r in data["items"]] == ["moon","whale"]
+    assert data["total"] >= 2
+    video = client.get("videos/moon").json()
+    assert video["age_group"] == "all" and "ai_tool" not in video
+    assert client.get("search?q=moOn&language=en").json()["items"][0] == video
+    response = client.get(video["video_url"], headers={"Range":"bytes=4-7"})
+    assert response.status_code == 206 and response.content == b"ftyp"
+    assert client.get(video["subtitle_url"]).text.startswith("WEBVTT")
+    assert client.get("media/moon/videos.json").status_code == 404
+    assert client.get("admin/users").status_code == 401
+    assert client.get("me", headers={"Authorization":"Basic invalid"}).status_code == 401
+    assert client.get("app-config", headers={"Accept-Language":"fr"}).json()["interface_language"] == "en"
+
+
+def test_consent_and_parent_access(client):
+    sign_in("family", adult=False)
+    assert client.get("me").json()["adult_verified"] is False
+    assert client.post("consents", json={"accepted":True}).status_code == 403
+    assert client.post("admin/users/family/verify", json={}).status_code == 403
+    sign_in("independent", "admin")
+    assert client.post("admin/users/family/verify", json={}).status_code == 200
+    sign_in("family", adult=False)
+    assert client.get("profiles").status_code == 403
+    assert client.post("consents", json={"accepted":True}).status_code == 200
+    payload = {"nickname":"Pibu","age_group":"6-8","avatar":"bee"}
+    assert client.post("profiles", json={**payload,"email":"no"}).status_code == 422
+    pid = client.post("profiles", json=payload).json()["id"]
+    sign_in("family", age_seconds=400)
+    assert client.delete(f"profiles/{pid}").status_code == 401
+    assert client.put("parent/settings",json={"profile_id":pid, "comments":True}).status_code == 401
+    sign_in("intruder")
+    client.post("consents", json={"accepted":True})
+    assert client.get("feed",headers={"X-Profile-Id":pid}).status_code == 404
+    assert client.put(f"profiles/{pid}",json=payload).status_code == 404
+    sign_in("family")
+    assert client.post("consents", json={"accepted":False}).status_code == 200
+    assert client.get("feed",headers={"X-Profile-Id":pid}).status_code == 403
+    assert client.delete(f"profiles/{pid}").status_code == 200
+
+
+def test_safe_interactions_blocks_and_erasure(client):
+    sign_in("family")
+    client.post("consents", json={"accepted":True})
+    pid = client.post("profiles", json={"nickname":"Bird","age_group":"9-12","avatar":"keeper"}).json()["id"]
+    client.headers.update({"X-Profile-Id":pid})
+    video = client.get("videos/moon").json()
+    assert client.post("videos/moon/react", json={"reaction":"Loved It!"}).status_code == 200
+    assert client.post("videos/moon/react", json={"reaction":"unreviewed"}).status_code == 422
+    for _ in range(2):
+        assert client.post("videos/moon/bookmark", json={"saved":True}).status_code == 200
+    assert client.get("bookmarks").json()["total"] == 1
+    assert client.get("videos/moon").json()["saved"]
+    assert client.post("videos/moon/comment",json={"text":"Great Story!"}).status_code == 403
+    client.put("parent/settings",json={"profile_id":pid,"comments":True})
+    assert client.post("videos/moon/comment",json={"text":"A custom message"}).status_code == 422
+    assert client.post("videos/moon/comment",json={"text":"Great Story!"}).status_code == 200
+    item = client.get("videos/moon/comments").json()["items"][0]
+    assert item["text"] == "Great Story!" and "author" not in item
+    client.put("parent/settings",json={"profile_id":pid,"blocked_categories":["Space"]})
+    assert client.get("bookmarks").json()["total"] == 0
+    assert client.get(video["video_url"]).status_code == 404
+    assert client.post("account/delete",json={}).json()["status"] == "PENDING"
+    assert client.get("me").status_code == 403
+    with unit() as db:
+        for table in ("reactions","bookmarks","comments","child_profiles","users","parental_consents"):
+            assert not db.rows(table)
+
+
+def test_written_comments_require_adult_and_review(client):
+    sign_in("adult")
+    for prohibited in ("Meet me here","a@example.com","555 123 4567","https://example.org"):
+        assert client.post("videos/moon/comment",json={"text":prohibited}).status_code == 422
+    comment = client.post("videos/moon/comment",json={"text":"Beautiful explanation!"}).json()
+    assert comment["status"] == "PENDING"
+    sign_in("adult","moderator")
+    path = f"admin/comments/{comment['id']}/approve"
+    assert client.post(path,json={}).status_code == 403
+    sign_in("independent","moderator")
+    assert client.post(path,json={}).status_code == 200
+    assert client.get("admin/users").status_code == 403
+
+
+def test_configuration_and_alerts(client):
+    sign_in("admin","admin")
+    assert client.put("admin/settings",json={"interface_language":"fr"}).status_code == 422
+    assert client.put("admin/settings",json={"welcome":"Unapproved string"}).status_code == 422
+    assert client.put("admin/settings",json={"theme":"mint","guest_limit":7}).status_code == 200
+    assert client.get("app-config").json()["guest_limit"] == 7
+    assert client.put("admin/categories/Space",json={"name":"Space","active":False}).status_code == 200
+    assert client.get("videos/moon").status_code == 404
+    app.dependency_overrides.clear()
+    video = client.get("videos/whale").json()
+    assert client.post("videos/whale/report",json={"reason":"Needs review","urgent":True}).status_code == 200
+    assert client.get(video["video_url"]).status_code == 404
+    sign_in("admin","admin")
+    alert = client.get("automation/alerts?kind=safety").json()["items"][0]
+    assert set(alert)=={"id"}
+    assert client.post("admin/videos/whale/retry",json={}).json()["status"] == "HUMAN_REVIEW"
+    assert client.post("admin/videos/whale/approve",json={}).status_code == 409
+    assert client.post(f"admin/reports/{alert['id']}/resolve",json={}).status_code == 200
+    assert client.post("admin/videos/whale/approve",json={}).status_code == 200
+    assert client.post("admin/videos/whale/publish",json={}).status_code == 200
+    assert client.get("admin/audit_logs").json()["total"] >= 6
+
+
+def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
+    sign_in("author")
+    profile = {"country":"IN","name":"Animation Club","copyright":True,"policy":True}
+    assert client.post("creators/register", json=profile).json()["status"] == "PENDING"
+    source = tmp_path / "sample.mp4"
+    subprocess.run(["ffmpeg","-loglevel","error","-f","lavfi","-i","color=c=green:size=180x320:duration=1",
+                    "-threads","1","-c:v","libx264",str(source)],check=True)
+    raw = source.read_bytes()
+    upload = {"filename":"clip.mp4","size":len(raw)}
+    assert client.post("videos/upload-url",json=upload).status_code == 403
+    sign_in("review","admin")
+    assert client.post("admin/creators/author/approve",json={}).status_code == 200
+    sign_in("author")
+    ticket = client.post("videos/upload-url",json=upload).json()
+    path = ticket["upload_url"]
+    sign_in("stranger")
+    assert client.put(path, content=raw).status_code == 403
+    sign_in("author")
+    for start, end in [(0,31),(32,len(raw)-1)]:
+        res = client.put(path, content=raw[start:end+1],headers={"Content-Range":f"bytes {start}-{end}/{len(raw)}"})
+        assert res.json()["received"] == end+1
+    assert client.get("videos/uploads/"+ticket["upload_id"]).json()["complete"]
+    data = {"title":"Science","description":"Learning","category":"Science","age_group":"all",
+            "language":"en","objective":"Learn","upload_id":ticket["upload_id"],"copyright":True,
+            "ai_generated":True,"ai_tool":"AI","script_source":"Original","voice_rights":"None",
+            "music_rights":"None","evidence":"Production notes"}
+    headers = {"Idempotency-Key":"video"}
+    route = client.post("videos",json=data,headers=headers).json()
+    vid = route["id"]
+    url = f"videos/{vid}"
+    assert client.post("videos",json=data,headers=headers).json()["id"] == vid
+    assert client.post("videos",json={**data,"title":"Changed"},headers=headers).status_code == 409
+    assert client.put(url, json={"status":"PUBLISHED"}).status_code == 422
+    assert client.get(url).status_code == 404
+    response = client.post(url+"/submit",json={}).json()
+    assert response["status"] == "AI_REVIEW"
+    assert client.get(response["video_url"]).status_code == 200
+    assert client.put(url, json={"title":"Changed"}).status_code == 409
+    app.dependency_overrides.clear()
+    assert client.get(response["video_url"]).status_code == 404
+    sign_in("review","admin")
+    assert client.post("admin/"+url+"/approve", json={}).status_code == 409
+    monkeypatch.setattr(media,"_review",lambda *_:True)
+    response = client.post("admin/"+url+"/retry",json={}).json()
+    assert response["status"] == "HUMAN_REVIEW"
+    sign_in("author","admin")
+    assert client.post("admin/"+url+"/approve",json={}).status_code == 403
+    sign_in("review","moderator")
+    assert client.post("admin/"+url+"/approve",json={}).status_code == 200
+    assert client.post("admin/"+url+"/publish",json={}).status_code == 403
+    sign_in("review","admin")
+    assert client.post("admin/"+url+"/publish",json={}).status_code == 200
+    app.dependency_overrides.clear()
+    public = client.get(url).json()
+    assert "evidence" not in public and "upload_id" not in public and "asset_key" not in public
+    assert client.get(public["hls_url"]).text.startswith("#EXTM3U")
+    sign_in("review","admin")
+    assert client.post("admin/"+url+"/remove",json={}).status_code == 200
+    assert client.get(public["hls_url"]).status_code == 404
+
+
+def test_scheduled_publish_and_automation(client):
+    sign_in("service","automation")
+    data = {"topic":"Moon","age_group":"6-8","objective":"Explore","language":"en","kind":"science"}
+    assert client.post("automation/jobs",json=data).status_code == 403
+    sign_in("editor","admin")
+    client.put("admin/settings",json={"automation_enabled":True})
+    client.post("admin/videos/moon/quarantine",json={})
+    client.post("admin/videos/moon/retry",json={})
+    schedule = {"scheduled_at": (datetime.now(timezone.utc)+timedelta(days=1)).isoformat()}
+    assert client.post("admin/videos/moon/schedule",json=schedule).status_code == 409
+    assert client.post("admin/videos/moon/approve",json={}).status_code == 200
+    assert client.post("admin/videos/moon/schedule",json=schedule).status_code == 200
+    assert client.post("automation/publish-due",json={}).json()["published"] == []
+    client.put("admin/settings",json={"stop_publishing":True})
+    with unit() as db:
+        row = db.get("videos","moon")
+        db.put("videos",{**row,"scheduled_at":"2025-01-01T00:00:00+00:00"})
+    sign_in("service","automation")
+    assert client.post("automation/publish-due",json={}).status_code == 409
+    assert client.post("admin/videos/moon/approve",json={}).status_code == 403
+    headers = {"Idempotency-Key":"job1"}
+    uid = client.post("automation/jobs",json=data,headers=headers).json()["id"]
+    assert uid == client.post("automation/jobs",json=data,headers=headers).json()["id"]
+    assert client.post(f"automation/jobs/{uid}/status",json={"status":"FAILED"}).status_code == 200
+    assert client.get("automation/alerts?kind=failure").json()["items"] == [{"id":uid}]
+    sign_in("editor","admin")
+    client.put("admin/settings",json={"stop_publishing":False})
+    sign_in("service","automation")
+    assert client.post("automation/publish-due",json={}).json()["published"] == ["moon"]
+    assert client.post("automation/publish-due",json={}).json()["published"] == []

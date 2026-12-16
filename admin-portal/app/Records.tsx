@@ -1,0 +1,200 @@
+import { useState, ReactNode } from 'react'
+import { useStudio, useData, Empty, Pagination, Entry, Creator, Status, List, Loading, request, Alert, ageLabel, ages, Config } from '@pibzu/studio-ui'
+import { LinkedVideo } from './Review'
+import { isAdmin } from './logic'
+
+type Row = {id:string}
+type RecordListProps<T extends Row> = {
+  collection:string
+  children:(row:T) => ReactNode
+  stages?:string[]
+  initial?:string
+}
+function Records<T extends Row>({collection,stages,initial='',children}:RecordListProps<T>) {
+  const [offset,setOffset] = useState(0)
+  const [status,setStatus] = useState(initial)
+  const limit = 12
+  const {data,error} = useData<List<T>>('/admin/'+collection+'?offset='+offset+'&limit='+limit+'&status='+status)
+  return <>
+    {stages && <label className="mb-5 max-w-xs">Status<select value={status} onChange={e => {setStatus(e.target.value);setOffset(0)}}>
+      <option value="">All statuses</option>{stages.map(s => <option key={s}>{s}</option>)}
+    </select></label>}
+    {!data ? <Loading error={error}/> : <>
+      {!data.items.length && <Empty>No records in this view.</Empty>}
+      {data.items.map(row => <article className="panel space-y-3" key={row.id}>{children(row)}</article>)}
+      <Pagination offset={offset} limit={limit} total={data.total} change={setOffset}/>
+    </>}
+  </>
+}
+
+export function Users() {
+  const {run,token,busy,account} = useStudio()
+  return <Records<Row & {adult_verified:boolean}> collection="users">{user => <>
+    <div className="actions justify-between">
+      <p>Account · {user.id}</p>
+      <Status value={user.adult_verified?'Verified adult':'Unverified'}/>
+    </div>
+    {!user.adult_verified && user.id !== account.uid && <details>
+      <summary>Verify adult account</summary>
+      <form className="space-y-3" onSubmit={e => {
+        e.preventDefault()
+        if(confirm('Record the completed independent verification for this user?')) run(async () => {
+          await request(token,'/admin/users/'+encodeURIComponent(user.id)+'/verify','POST',{})
+        },'Adult verification recorded.')
+      }}>
+        <label className="check"><input type="checkbox" required/>I independently verified this person is an adult and matched their account ID.</label>
+        <button disabled={busy}>Record verification</button>
+      </form>
+    </details>}
+  </>}</Records>
+}
+
+export function Creators({teacher=false}:{teacher?:boolean}) {
+  const {run,busy,token,account} = useStudio()
+  return <Records<Creator> collection={teacher?'teachers':'creators'} stages={teacher?undefined:['PENDING','APPROVED','REJECTED']}>{row => <>
+    <div className="actions justify-between">
+      <div><h3>{row.name}</h3><p className="mt-2">{row.country} · {row.teacher?'Teacher':'Creator'} · {row.id}</p></div>
+      <Status value={row.status}/>
+    </div>
+    {row.reason && <p>{row.reason}</p>}
+    {row.id !== account.uid && <form className="space-y-3" key={row.status} onSubmit={e => {
+      e.preventDefault()
+      const form = new FormData(e.currentTarget)
+      const reject = form.get('decision') === 'reject'
+      const reason = String(form.get('reason')).trim()
+      if (!confirm(reject ? 'Reject this creator and quarantine any active videos?' : 'Approve this verified adult for uploads?')) return
+      run(async () => { await request(token,'/admin/creators/'+encodeURIComponent(row.id)+(reject?'/reject':'/approve'),'POST',{reason}) },'Creator status updated.')
+    }}>
+      <details>
+        <summary>Review creator</summary>
+        <div className="form-grid">
+          <label>Decision<select name="decision" defaultValue="" required>
+            <option value="">Select a decision</option>
+            {row.status !== 'APPROVED' && <option value="approve">Approve</option>}
+            <option value="reject">Reject</option>
+          </select></label>
+          <label>Reason for decision<input required name="reason" maxLength={500}/></label>
+        </div>
+        <label className="check my-3"><input type="checkbox" required/>I checked this creator’s eligibility and any teaching credentials independently.</label>
+        <button disabled={busy}>Submit decision</button>
+      </details>
+    </form>}
+  </>}</Records>
+}
+
+export function Reports() {
+  const {run,busy,token} = useStudio()
+  return <Records<Row & {reason:string,status:string,urgent:boolean,video_id:string}> collection="reports" stages={['OPEN','RESOLVED']} initial="OPEN">{r => <>
+    <div className="actions justify-between"><h3>{r.urgent?'Urgent safety report':'Report'}</h3><Status value={r.status}/></div>
+    {r.urgent ? <Alert>{r.reason}</Alert> : <p>{r.reason}</p>}
+    <LinkedVideo id={r.video_id}/>
+    {r.status === 'OPEN' && <button disabled={busy} onClick={() => {
+      if (confirm('Confirm that the incident was investigated and all required escalation steps are complete. This does not restore the video.')) {
+        run(async () => { await request(token,'/admin/reports/'+r.id+'/resolve','POST',{}) },'Report resolved.')
+      }
+    }}>Resolve report</button>}
+  </>}</Records>
+}
+
+export function Comments() {
+  const {run,busy,token} = useStudio()
+  return <Records<Row & {status:string,text:string,video_id:string}> collection="comments" stages={['PENDING','APPROVED','REJECTED']} initial="PENDING">{row => <>
+    <Status value={row.status}/><p>{row.text}</p>
+    <LinkedVideo id={row.video_id}/>
+    <div className="actions">
+      {row.status !== 'APPROVED' && <button disabled={busy} onClick={() => {
+        if (confirm('Is this comment safe, age appropriate and free of private information?')) {
+          run(async () => { await request(token,'/admin/comments/'+row.id+'/approve','POST',{}) },'Comment approved.')
+        }
+      }}>Approve</button>}
+      {row.status !== 'REJECTED' && <button className="danger" disabled={busy} onClick={() => {
+        run(async () => { await request(token,'/admin/comments/'+row.id+'/reject','POST',{}) },'Comment rejected.')
+      }}>Reject</button>}
+    </div>
+  </>}</Records>
+}
+
+export function Audit() {
+  return <Records<Row & {action:string,actor:string,target:string,created_at:string}> collection="audit_logs">{row => <>
+    <div className="actions justify-between">
+      <h3>{row.action}</h3><time dateTime={row.created_at}>{new Date(row.created_at).toLocaleString('en')}</time>
+    </div>
+    <p>Actor · {row.actor}</p><p>Target · {row.target}</p>
+  </>}</Records>
+}
+
+export function Catalog({collection}:{collection:'categories'|'languages'|'curriculums'|'country_settings'}) {
+  const {account,run,busy,token} = useStudio()
+  const admin = isAdmin(account.roles)
+  function form(row?:Entry) {
+    return <form className="space-y-4" key={row?.name} onSubmit={e => {
+      e.preventDefault()
+      const element = e.currentTarget
+      const values = new FormData(element)
+      const key = row?.id || String(values.get('key')).trim()
+      if(!confirm('Save this catalog entry? Inactive languages and categories hide linked videos.')) return
+      run(async () => {
+        if(!key || ['.','..'].includes(key) || key.includes('/')) throw new Error('Enter a valid ID.')
+        await request(token,'/admin/'+collection+'/'+encodeURIComponent(key),'PUT',{name:values.get('name'),active:values.has('active')})
+        if(!row) element.reset()
+      },'Catalog updated.')
+    }}>
+      <div className="form-grid">
+        {!row && <label>{collection==='languages'?'Language code, e.g. en':collection==='country_settings'?'Country code, e.g. IN':'Unique ID, e.g. Science'}
+          <input required name="key" maxLength={120} pattern={collection==='languages'?'[a-z]{2,3}(-[A-Za-z0-9]{2,8})*':collection==='country_settings'?'[A-Z]{2}':undefined}/></label>}
+        <label>English display name<input name="name" required maxLength={120} defaultValue={row?.name}/></label>
+      </div>
+      <label className="check"><input name="active" type="checkbox" defaultChecked={row?.active ?? true}/>Active</label>
+      <button disabled={busy}>Save entry</button>
+    </form>
+  }
+  return <>
+    {admin && <details className="panel mb-5"><summary>Add or update by ID</summary>{form()}</details>}
+    <Records<Entry> collection={collection}>{row => <>
+      <div className="actions justify-between">
+        <div><h3>{row.name}</h3><p>ID · {row.id}</p></div><Status value={row.active?'Active':'Inactive'}/>
+      </div>
+      {admin && <details><summary>Edit entry</summary>{form(row)}</details>}
+    </>}</Records>
+  </>
+}
+
+type Job = Row & {topic:string,kind:string,language:string,age_group:string,status:string,objective:string,error?:string,video_id?:string}
+export function Automation() {
+  const {run,busy,token} = useStudio()
+  const {data,error} = useData<Config>('/app-config')
+  const [key,setKey] = useState<string>()
+  return <>
+    {!data ? <Loading error={error}/> : data.automation_enabled ? <details className="panel mb-5"><summary>Queue a generation job</summary>
+      <p className="mb-4">A configured external worker must process jobs. Review and approval are still required before publication.</p>
+      <form className="space-y-4" onSubmit={e => {
+        e.preventDefault()
+        const element = e.currentTarget
+        const body = Object.fromEntries(new FormData(element))
+        const id = key ?? crypto.randomUUID()
+        setKey(id)
+        run(async () => {
+          await request(token,'/automation/jobs','POST',body,id)
+          element.reset()
+          setKey(undefined)
+        },'Job queued.')
+      }} onChange={() => setKey(undefined)}>
+        <label>Topic<input name="topic" required maxLength={120}/></label>
+        <label>Learning objective<input name="objective" required maxLength={2000}/></label>
+        <div className="form-grid">
+          <label>Kind<select name="kind">{['educational','science','moral_story','multilingual'].map(kind => <option key={kind} value={kind}>{kind.replace('_',' ')}</option>)}</select></label>
+          <label>Language code<input required name="language" pattern="[a-z]{2,3}(-[A-Za-z0-9]{2,8})*" defaultValue="en" maxLength={35}/></label>
+          <label>Age group<select name="age_group">{ages.map(age => <option value={age} key={age}>{ageLabel(age)}</option>)}</select></label>
+        </div>
+        <button disabled={busy}>Queue job</button>
+      </form>
+    </details> : <div className="mb-6"><Alert info>Automation is disabled in Settings.</Alert></div>}
+    <Records<Job> collection="automation_jobs">{job => <>
+      <div className="actions justify-between"><h3>{job.topic}</h3><Status value={job.status}/></div>
+      <p>{job.kind} · {job.language} · {ageLabel(job.age_group)}</p>
+      <p>{job.objective}</p><p>Job ID · {job.id}</p>
+      {job.error && <Alert>{job.error}</Alert>}
+      {job.video_id && <LinkedVideo id={job.video_id}/>}
+    </>}</Records>
+  </>
+}

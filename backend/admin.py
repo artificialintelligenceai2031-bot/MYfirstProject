@@ -1,0 +1,241 @@
+"""Explicit allowlists isolate studio resources. No generic document-write endpoints."""
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Body, Request
+
+from access import DB, Paging, User, intended_id, settings
+from catalog import allowed_catalog, urls
+from creator import schedule
+from models import Catalog, Config, Decision, Job, JobStatus, Schedule
+from storage import check, now
+
+router = APIRouter()
+CatalogName = Literal["categories", "languages", "curriculums", "country_settings"]
+Resource = Literal[CatalogName, "videos", "creators", "users", "reports", "comments", "automation_jobs",
+                   "audit_logs", "teachers", "deletion_requests", "moderation_logs"]
+
+
+@router.get("/admin/{collection}")
+def records(collection: Resource, request: Request, user: User, db: DB, page: Paging, status: str = ""):
+    user.require()
+    check(user.admin or (user.reviewer and collection in {"videos","reports","comments","categories","languages"}))
+    rows = db.rows(collection, **({"status": status} if status else {}))
+    if collection == "videos":
+        return page(rows, lambda row: urls(request, row, private=True))
+    if collection == "comments":
+        return page(rows, lambda row: {k:v for k,v in row.items() if k not in ("profile_id","author")})
+    return page(rows)
+
+
+@router.put("/admin/settings")
+def configure(data: Config, user: User, db: DB):
+    check(user.admin)
+    merged = {**settings(db), **data.model_dump(exclude_unset=True)}
+    db.put("app_settings", merged, "config")
+    db.audit(user.uid, "settings.update", ",".join(sorted(data.model_fields_set)))
+    return merged
+
+
+@router.put("/admin/{collection}/{uid}")
+def catalog_update(collection: CatalogName, uid: str, data: Catalog, user: User, db: DB):
+    check(user.admin)
+    check(len(uid) <= 120 and uid == uid.strip(), "Invalid catalog ID", 422)
+    db.audit(user.uid, collection+".update", uid)
+    return db.put(collection, data.model_dump(), uid)
+
+
+@router.post("/admin/users/{uid}/verify")
+def verify(uid: str, user: User, db: DB):
+    check(user.admin and user.uid != uid, "Independent verifier required")
+    row = db.get("users", uid, True)
+    db.audit(user.uid, "adult.verify", uid)
+    return db.put("users", {**row, "adult_verified": True, "verified_at": now(), "verified_by": user.uid})
+
+
+DecisionBody = Annotated[Decision, Body()]
+
+
+def reason(action, data):
+    check(action != "reject" or data.reason, "Please give a rejection reason", 422)
+    return data.reason
+
+
+@router.post("/admin/creators/{uid}/{action}")
+def creator_decision(uid: str, action: Literal["approve","reject"], user: User, db: DB,
+                     data: DecisionBody = Decision()):
+    check(user.admin and user.uid != uid, "Independent reviewer required")
+    row = db.get("creators", uid, True)
+    approved = action == "approve"
+    if approved:
+        check(db.get("users", uid, True)["adult_verified"], "Verify the adult first", 409)
+    updated = db.put("creators", {**row, "status": "APPROVED" if approved else "REJECTED",
+                                  "reason": reason(action, data)})
+    if row["teacher"] and approved:
+        db.put("teachers", updated)
+    elif not approved:
+        db.delete("teachers", uid)
+        for video in db.rows("videos", creator_id=uid):
+            if video["status"] not in {"REMOVED","REJECTED","DRAFT"}:
+                db.put("videos", {**video, "status": "QUARANTINED", "reason": "Creator review required"})
+    db.audit(user.uid, "creator."+action, uid)
+    return updated
+
+
+@router.post("/admin/comments/{uid}/{action}")
+def comment_decision(uid: str, action: Literal["approve","reject"], user: User, db: DB):
+    check(user.reviewer)
+    row = db.get("comments", uid, True)
+    check(action == "reject" or row["author"] != user.uid, "Independent review required")
+    db.audit(user.uid, "comment."+action, uid)
+    return db.put("comments", {**row, "status": "APPROVED" if action == "approve" else "REJECTED"})
+
+
+@router.post("/admin/reports/{uid}/resolve")
+def resolve(uid: str, user: User, db: DB):
+    check(user.reviewer)
+    row = db.get("reports", uid, True)
+    db.audit(user.uid, "report.resolve", uid)
+    return db.put("reports", {**row, "status": "RESOLVED"})
+
+
+@router.post("/admin/videos/{uid}/schedule")
+def schedule_video(uid: str, data: Schedule, request: Request, user: User, db: DB):
+    check(user.admin)
+    return urls(request, schedule(db, user, db.get("videos", uid, True), data), private=True)
+
+
+def publish(db, user, row):
+    check(not settings(db)["stop_publishing"], "Publishing is paused", 409)
+    check(row.get("approved_by") and row.get("approved_by") != row["creator_id"],
+          "Independent human approval required", 409)
+    allowed = allowed_catalog(db)
+    check(row["category"] in allowed["categories"] and row["language"] in allowed["languages"],
+          "Category or language inactive", 409)
+    db.audit(user.uid, "video.publish", row["id"])
+    return db.put("videos", {**row, "status":"PUBLISHED", "published_at":now()})
+
+
+def verified_source(db, row):
+    if not row.get("bundled") and not row.get("automation_source"):
+        creator = db.get("creators", row["creator_id"])
+        check(creator and creator["status"] == "APPROVED", "Creator approval required", 409)
+
+
+def moderate(uid, request, user, db, action, data):
+    check(user.reviewer)
+    row = db.get("videos", uid, True)
+    status = row["status"]
+    check(status != "REMOVED", "Video removed", 409)
+    if action == "publish":
+        check(user.admin)
+        check(status == "APPROVED", "Approval required", 409)
+        verified_source(db, row)
+        return urls(request, publish(db, user, row), private=True)
+    if action == "approve":
+        check(user.uid != row["creator_id"], "Independent human review required")
+        check(status == "HUMAN_REVIEW" and (row.get("asset_key") or row.get("bundled")),
+              "Complete automated review first", 409)
+        verified_source(db, row)
+        check(not any(r["urgent"] and r["status"] == "OPEN" for r in db.rows("reports", video_id=uid)),
+              "Resolve open safety incidents before approval", 409)
+        row.update(approved_by=user.uid, approved_at=now())
+    if action == "remove":
+        check(user.admin)
+    states = {"approve":"APPROVED", "reject":"REJECTED", "quarantine":"QUARANTINED", "remove":"REMOVED"}
+    row.update(status=states[action], reason=reason(action, data))
+    db.put("moderation_logs", {"actor":user.uid,"video_id":uid,"status":row["status"],
+                               "reason":row["reason"],"created_at":now()})
+    db.audit(user.uid, "video."+action, uid)
+    return urls(request, db.put("videos", row), private=True)
+
+
+@router.post("/admin/videos/{uid}/approve")
+def approve(uid: str, request: Request, user: User, db: DB, data: DecisionBody = Decision()):
+    return moderate(uid, request, user, db, "approve", data)
+
+
+@router.post("/admin/videos/{uid}/reject")
+def reject(uid: str, request: Request, user: User, db: DB, data: Decision):
+    return moderate(uid, request, user, db, "reject", data)
+
+
+@router.post("/admin/videos/{uid}/{action}")
+def change(uid: str, action: Literal["publish","quarantine","remove"], request: Request, user: User, db: DB,
+           data: DecisionBody = Decision()):
+    return moderate(uid, request, user, db, action, data)
+
+
+def automation(user, db):
+    user.require()
+    check(user.admin or user.automation)
+    check(settings(db)["automation_enabled"], "Automation disabled")
+
+
+@router.post("/automation/jobs")
+def job(data: Job, request: Request, user: User, db: DB):
+    automation(user, db)
+    uid = intended_id(db, request, user.uid, data)
+    if existing := db.get("automation_jobs", uid):
+        return existing
+    db.audit(user.uid, "job.create", uid)
+    return db.put("automation_jobs", {**data.model_dump(), "created_at": now(),
+                                      "status":"QUEUED", "owner":user.uid}, uid)
+
+
+@router.get("/automation/jobs/{uid}")
+def job_status(uid: str, user: User, db: DB):
+    automation(user, db)
+    return db.get("automation_jobs", uid, True)
+
+
+@router.post("/automation/jobs/{uid}/status")
+def job_update(uid: str, data: JobStatus, user: User, db: DB):
+    automation(user, db)
+    row = db.get("automation_jobs", uid, True)
+    if row["status"] == "SUBMITTED":
+        check(data.status == "SUBMITTED" and row["video_id"] == data.video_id, "Job already submitted", 409)
+        return row
+    if data.status == "SUBMITTED":
+        check(data.video_id, "Video required", 422)
+        video = db.get("videos", data.video_id, True)
+        check(video["creator_id"] == user.uid and video["status"] not in {"DRAFT","REJECTED","QUARANTINED","REMOVED"},
+              "A submitted video is required", 409)
+    db.audit(user.uid, "job."+data.status, uid)
+    return db.put("automation_jobs", {**row, **data.model_dump(), "updated_at": now()})
+
+
+@router.get("/automation/alerts")
+def alerts(kind: Literal["safety","failure"], user: User, db: DB, page: Paging):
+    check(user.admin or user.automation)
+    if kind == "safety":
+        records = [r for r in db.rows("reports", status="OPEN") if r["urgent"]]
+    else:
+        records = db.rows("automation_jobs", status="FAILED")
+    return page(records, lambda item: {"id":item["id"]})
+
+
+@router.post("/automation/publish-due")
+def publish_due(user: User, db: DB):
+    automation(user, db)
+    check(not settings(db)["stop_publishing"], "Publishing is paused", 409)
+    due = [r for r in db.rows("videos", status="SCHEDULED") if r["scheduled_at"] <= now()]
+    published = []
+    for row in sorted(due, key=lambda v: v["scheduled_at"])[:100]:
+        verified_source(db, row)
+        publish(db, user, row)
+        published.append(row["id"])
+    return {"published":published, "remaining":len(due)-len(published)}
+
+
+@router.get("/admin/videos/{uid}")
+def review_video(uid: str, request: Request, user: User, db: DB):
+    check(user.reviewer)
+    return urls(request, db.get("videos", uid, True), private=True)
+
+
+@router.get("/admin/stats/usage")
+def usage(user: User, db: DB):
+    check(user.admin)
+    assets = db.rows("video_assets")
+    return {"asset_bytes": sum(item["received"] for item in assets), "uploads": len(assets),
+            "jobs": len(db.rows("automation_jobs")), "videos": len(db.rows("videos"))}

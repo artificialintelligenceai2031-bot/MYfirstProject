@@ -1,0 +1,5 @@
+fastapi==0.168.1
+google-auth==2.63.7
+requests==2.34.2
+pydantic==2.14.4
+uvicorn==0.57.0

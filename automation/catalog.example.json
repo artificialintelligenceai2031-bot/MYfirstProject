@@ -1,0 +1,16 @@
+{
+  "orbits": {
+    "kind": "science",
+    "revision": 1,
+    "topic": "Moon motion",
+    "objective": "Recognise that the Moon orbits Earth",
+    "age_group": "6-8",
+    "locale": "en-US",
+    "category": "Science",
+    "facts": "The Moon orbits Earth. Use a stylised, accelerated depiction without scale or timing claims.",
+    "sources": "https://science.nasa.gov/moon/facts/",
+    "license_reference": "Replace with completed adult editorial and voice/model rights review reference",
+    "editorial_approval": false,
+    "rights_confirmed": false
+  }
+}

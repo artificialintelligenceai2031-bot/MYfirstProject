@@ -1,0 +1,11 @@
+{
+  "name": "@pibzu/studio-ui",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./index.tsx",
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "lucide-react": "^1.0.0",
+    "firebase": ">=12"
+  }
+}

@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">Pibzu</string>
+    <string name="brand">pibzu</string>
+    <string name="tagline">Little Videos. Big Wonders.</string>
+    <string name="welcome">Watch. Learn. Imagine.</string>
+    <string name="swipe">Swipe up for the next video.</string>
+    <string name="home">Home</string>
+    <string name="watch">Watch</string>
+    <string name="explore">Explore</string>
+    <string name="learn">Learn</string>
+    <string name="saved">Saved</string>
+    <string name="profile">Profile</string>
+    <string name="search">Find something fun</string>
+    <string name="empty">Your favourite videos will appear here.</string>
+    <string name="offline">Oops! You\'re offline. Let\'s try again.</string>
+    <string name="retry">Try Again</string>
+    <string name="unavailable">This video is taking a break. Let\'s watch another one.</string>
+    <string name="break_time">Great learning today! It\'s time for a little break.</string>
+    <string name="loading">Getting something fun ready…</string>
+    <string name="again">Watch Again</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next</string>
+    <string name="previous">Previous</string>
+    <string name="quiz_success">Great Job!</string>
+    <string name="quiz_try">Nice Try! Let\'s Learn Together.</string>
+    <string name="parent">Ask a Parent</string>
+    <string name="login_title">More adventures await!</string>
+    <string name="login_body">Ask your parent to help you continue.</string>
+    <string name="google">Continue with Google</string>
+    <string name="age_3">Little Explorers</string>
+    <string name="age_6">Happy Learners</string>
+    <string name="age_9">Curious Minds</string>
+    <string name="age_13">Young Innovators</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <color name="cream">#FFF9EF</color>
+    <style name="Pibzu" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/cream</item>
+        <item name="android:colorAccent">#00695F</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

@@ -1,0 +1,185 @@
+"""Adult-only management and child-scoped interactions."""
+import hashlib
+import re
+from typing import Literal
+
+from fastapi import APIRouter, Request
+
+from access import DB, Paging, User, intended_id, settings
+from catalog import active_profile, allowed_catalog, eligible, owned_profile, require_visible, urls
+from models import Bookmark, Comment, Consent, Profile, Reaction, Report, Settings, SettingsUpdate
+from storage import check, now
+
+router = APIRouter()
+CANNED = {"Great Story!", "I Loved This Video!", "Thank You!", "I Learned Something New!",
+          "More Videos Like This, Please!", "That Was Fun!"}
+
+
+@router.get("/me")
+def me(user: User, db: DB):
+    account = user.user(db)
+    creator = db.get("creators", user.uid)
+    roles = set(user.roles)
+    consent = (db.get("parental_consents", user.uid) or {}).get("accepted", False)
+    if consent:
+        roles.add("parent")
+    if creator and creator["status"] == "APPROVED":
+        roles.add("creator")
+        if creator["teacher"]:
+            roles.add("teacher")
+    return {"uid": user.uid, "roles": sorted(roles), "adult_verified": account["adult_verified"],
+            "consent": consent, "creator": creator}
+
+
+@router.post("/consents")
+def consent(data: Consent, user: User, db: DB):
+    user.recent()
+    user.adult(db)
+    db.audit(user.uid, "consent.granted" if data.accepted else "consent.revoked", "2026-01")
+    return db.put("parental_consents", {"accepted": data.accepted, "version": "2026-01",
+                                        "created_at": now()}, user.uid)
+
+
+def profile_view(row):
+    return {k: v for k, v in row.items() if k != "owner"}
+
+
+@router.get("/profiles")
+def profiles(user: User, db: DB, page: Paging):
+    user.parent(db)
+    return page(db.rows("child_profiles", owner=user.uid), profile_view)
+
+
+@router.post("/profiles")
+def new_profile(data: Profile, request: Request, user: User, db: DB):
+    user.parent(db, write=True)
+    uid = intended_id(db, request, user.uid, data)
+    row = db.get("child_profiles", uid) or db.put("child_profiles", {
+        **data.model_dump(), "owner": user.uid, "created_at": now(), "settings": Settings().model_dump()}, uid)
+    return profile_view(row)
+
+
+@router.put("/profiles/{uid}")
+def update_profile(uid: str, data: Profile, user: User, db: DB):
+    row = owned_profile(db, user, uid, write=True)
+    return profile_view(db.put("child_profiles", {**row, **data.model_dump()}))
+
+
+@router.put("/parent/settings")
+def update_settings(data: SettingsUpdate, user: User, db: DB):
+    row = owned_profile(db, user, data.profile_id, write=True)
+    row["settings"].update(data.model_dump(exclude_unset=True, exclude={"profile_id"}))
+    db.audit(user.uid, "settings.updated", row["id"])
+    return profile_view(db.put("child_profiles", row))
+
+
+def erase_profile(db, uid):
+    for table in ("reactions", "bookmarks", "comments"):
+        for row in db.rows(table, profile_id=uid):
+            db.delete(table, row["id"])
+    db.delete("child_profiles", uid)
+
+
+@router.delete("/profiles/{uid}")
+def delete_profile(uid: str, user: User, db: DB):
+    user.recent()
+    user.user(db)
+    check(db.get("child_profiles", uid, True)["owner"] == user.uid)
+    erase_profile(db, uid)
+    return {"deleted": True}
+
+
+@router.post("/account/delete")
+def delete_account(user: User, db: DB):
+    user.recent()
+    uid = user.uid
+    for profile in db.rows("child_profiles", owner=uid):
+        erase_profile(db, profile["id"])
+    for video in db.rows("videos", creator_id=uid):
+        db.put("videos", {**video, "status": "REMOVED"})
+    for comment in db.rows("comments", author=uid):
+        db.delete("comments", comment["id"])
+    for table in ("users", "parental_consents", "creators", "teachers"):
+        db.delete(table, uid)
+    return db.put("deletion_requests", {"created_at": now(), "status": "PENDING"}, uid)
+
+
+def pair(profile, video_id):
+    return hashlib.sha256((profile["id"] + ":" + video_id).encode()).hexdigest()
+
+
+@router.post("/videos/{uid}/react")
+def reaction(uid: str, data: Reaction, user: User, db: DB, request: Request):
+    profile = active_profile(db, request, user)
+    require_visible(db, uid, profile)
+    db.put("reactions", {"profile_id": profile["id"], "video_id": uid,
+                         **data.model_dump(), "created_at": now()}, pair(profile, uid))
+    return data
+
+
+@router.post("/videos/{uid}/bookmark")
+def bookmark(uid: str, data: Bookmark, user: User, db: DB, request: Request):
+    profile = active_profile(db, request, user)
+    if data.saved:
+        require_visible(db, uid, profile)
+        db.put("bookmarks", {"profile_id": profile["id"], "video_id": uid,
+                             "created_at": now()}, pair(profile, uid))
+    else:
+        db.delete("bookmarks", pair(profile, uid))
+    return data
+
+
+@router.get("/bookmarks")
+def bookmarks(request: Request, user: User, db: DB, page: Paging):
+    profile = active_profile(db, request, user)
+    check(not settings(db)["maintenance"], "We'll be back soon", 503)
+    allowed = allowed_catalog(db)
+    videos = [db.get("videos", r["video_id"]) for r in db.rows("bookmarks", profile_id=profile["id"])]
+    return page([v for v in videos if eligible(v, allowed, profile)], lambda v: urls(request, v, saved=True))
+
+
+def comments_allowed(db, uid, profile):
+    require_visible(db, uid, profile)
+    check(settings(db)["comments_enabled"], "Comments are off")
+    if profile:
+        check(profile["settings"]["comments"] and profile["age_group"] != "3-5", "Comments are off")
+
+
+@router.post("/videos/{uid}/comment")
+def comment(uid: str, data: Comment, request: Request, user: User, db: DB):
+    profile = active_profile(db, request, user, required=False)
+    user.adult(db)
+    comments_allowed(db, uid, profile)
+    canned = data.text in CANNED
+    if profile:
+        check(canned, "Choose a suggested comment", 422)
+    else:
+        user.recent()
+        check(re.fullmatch(r"[a-zA-Z ,!'?\-]+", data.text) and not re.search(
+            r"\b(meet|address|call|contact|follow|school|email|message|phone|visit|kill|hurt|dm|link|www|street|road)\b",
+            data.text, re.I), "Please use a suggested comment", 422)
+    comment_id = intended_id(db, request, user.uid, data)
+    row = db.get("comments", comment_id) or db.put("comments", {"video_id": uid, "text": data.text,
+        "author": user.uid, "profile_id": profile["id"] if profile else None,
+        "status": "APPROVED" if canned else "PENDING", "created_at": now()}, comment_id)
+    return {"id": row["id"], "status": row["status"]}
+
+
+@router.get("/videos/{uid}/comments")
+def comments(uid: str, request: Request, user: User, db: DB, page: Paging):
+    profile = active_profile(db, request, user)
+    comments_allowed(db, uid, profile)
+    return page([r for r in db.rows("comments", video_id=uid) if r["status"] == "APPROVED"],
+                lambda r: {"id": r["id"], "text": r["text"]})
+
+
+@router.post("/videos/{uid}/report")
+def report(uid: str, data: Report, request: Request, user: User, db: DB):
+    row = require_visible(db, uid, active_profile(db, request, user, required=False))
+    if data.urgent:
+        db.put("videos", {**row, "status": "QUARANTINED", "reason": "Safety review required"})
+        db.audit("report", "safety.hold", uid)
+    report_id = intended_id(db, request, user.uid or "guest", data)
+    if not db.get("reports", report_id):
+        db.put("reports", {**data.model_dump(), "video_id": uid, "status": "OPEN", "created_at": now()}, report_id)
+    return {"reported": True}

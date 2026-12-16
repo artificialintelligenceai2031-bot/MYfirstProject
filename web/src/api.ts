@@ -1,0 +1,81 @@
+import {useState, useEffect} from 'react'
+import type {Auth} from 'firebase/auth'
+
+export type Video = {id:string,title:string,category:string,creator_name:string,creator_id:string,language:string,video_url:string,thumbnail_url:string,hls_url?:string,subtitle_url?:string,duration_seconds:number,saved:boolean,objective:string,quiz?:{question:string,options:string[],answer:number,explanation:string}}
+export type Config = {guest_limit:number,theme:string,sharing_enabled:boolean,comments_enabled:boolean,maintenance:boolean}
+export type Profile = {id:string,nickname:string,age_group:string,avatar:string,topics:string[],languages:string[],grade?:number,settings:{comments:boolean,autoplay:boolean,sharing:boolean,daily_minutes:number,bedtime:string,wake_time:string,timezone:string,blocked_categories:string[],blocked_creators:string[]}}
+export type Account = {uid:string,adult_verified:boolean,consent:boolean}
+export type Page<T> = {items:T[],total:number}
+export type Label = {name:string,id:string}
+const env=import.meta.env
+const origin=(env.VITE_API_ORIGIN || '').replace(/\/$/,'')
+export const base=origin+'/api/v1'
+export const configured=!!(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_AUTH_DOMAIN && env.VITE_FIREBASE_APP_ID)
+let auth:Auth|undefined
+let appCheckToken:(()=>Promise<string>)|undefined
+export async function login(){
+ const [{initializeApp},firebase]=await Promise.all([import('firebase/app'),import('firebase/auth')])
+ if(!auth){
+  const app=initializeApp({apiKey:env.VITE_FIREBASE_API_KEY,projectId:env.VITE_FIREBASE_PROJECT_ID,authDomain:env.VITE_FIREBASE_AUTH_DOMAIN,appId:env.VITE_FIREBASE_APP_ID})
+  auth=firebase.initializeAuth(app,{persistence:firebase.inMemoryPersistence,popupRedirectResolver:firebase.browserPopupRedirectResolver})
+  auth.languageCode='en'
+  if(env.VITE_APP_CHECK_SITE_KEY){
+   const check=await import('firebase/app-check')
+   const service=check.initializeAppCheck(app,{provider:new check.ReCaptchaEnterpriseProvider(env.VITE_APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true})
+   appCheckToken=async()=>(await check.getToken(service)).token
+  }
+ }
+ const provider=new firebase.GoogleAuthProvider()
+ provider.setCustomParameters({prompt:'select_account'})
+ if(auth.currentUser) await firebase.reauthenticateWithPopup(auth.currentUser,provider)
+ else await firebase.signInWithPopup(auth,provider)
+ await auth.currentUser?.getIdToken(true)
+ return request<Account>('/me')
+}
+export async function logout(){await auth?.signOut()}
+export async function headers(profile?:Profile){
+ const values:Record<string,string>={}
+ if(auth?.currentUser){
+  values.Authorization='Bearer '+await auth.currentUser.getIdToken()
+  if(appCheckToken) values['X-Firebase-AppCheck']=await appCheckToken()
+ }
+ if(profile) values['X-Profile-Id']=profile.id
+ return values
+}
+export async function request<T>(path:string, body?:unknown,profile?:Profile,method=body?'POST':'GET'):Promise<T>{
+ const options=await headers(profile)
+ if(body) options['Content-Type']='application/json'
+ const res=await fetch(base+path,{method,headers:options,body:body?JSON.stringify(body):undefined})
+ if(!res.ok)throw new Error(res.status===401?'Ask a parent to sign in again.':res.status===422?'Please check your choices.':'We couldn’t do that. Please try again.')
+ return res.json()
+}
+// Use the configured origin only. Never forward a token to a server named by a playlist.
+export function mediaPath(url:string){
+ const path=new URL(url,location.origin).pathname
+ if(!path.startsWith('/api/v1/media/'))throw Error('Unknown media path')
+ return origin+path
+}
+export function useAsset(url?:string,profile?:Profile){
+ const [asset,setAsset]=useState<{url:string,src:string}>()
+ useEffect(()=>{
+  if(!profile||!url)return
+  let done=false,src:string|undefined
+  headers(profile).then(h=>fetch(mediaPath(url),{headers:h})).then(r=>{
+   if(!r.ok) throw Error()
+   return r.blob()
+  }).then(data=>{if(!done){src=URL.createObjectURL(data);setAsset({url,src})}}).catch(()=>{})
+  return ()=>{done=true;if(src)URL.revokeObjectURL(src)}
+ },[url,profile])
+ return !url?undefined:!profile?mediaPath(url):asset?.url===url?asset?.src:undefined
+}
+export function allowance(p:Profile,increment=false){
+ const {timezone,bedtime,wake_time,daily_minutes}=p.settings
+ const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:timezone,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date())
+ const [day,current]=clock.split(' ')
+ const key='minutes:'+p.id
+ const [saved,seconds]=localStorage.getItem(key)?.split('/')||[]
+ const count=(saved===day?Number(seconds):0)+Number(increment)
+ if(increment)localStorage.setItem(key,day+'/'+count)
+ const night=bedtime>wake_time?current>=bedtime||current<wake_time:current>=bedtime&&current<wake_time
+ return !night && count<daily_minutes*60
+}

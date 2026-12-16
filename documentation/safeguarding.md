@@ -1,0 +1,39 @@
+# Safeguarding and operator guide
+
+This is a release procedure for trained staff. Until every dependency has been tested, use synthetic profiles in an isolated environment and keep public access off. [Family notices and staff incident policy](../legal/README.md) need local review. All case files belong in restricted systems outside GitHub.
+
+## Verify an adult and guardian
+
+1. Require Google authentication. Record the service user ID in a restricted case. Do not infer age, guardianship or consent from an email domain, a Google login, an occupational title or a declaration.
+2. A trained verifier applies the jurisdiction's approved method. Check the minimum required age and the guardian's authority for the covered processing. Provide a secure alternative for access difficulties. Do not collect identity documents by email or place them in app metadata, analytics, chat, logs or this repository.
+3. Record only a verification outcome, method reference, dates, scope and assessor in the restricted register. Check it independently against the correct account. An administrator may then record adult verification in Admin Studio. Keep family consent and creator approval separate. A positive adult flag by itself cannot establish guardianship.
+4. Show the current notice, purposes, sharing choices and retention terms before the parent decides. Check the choice against the served version. Capture refusal and withdrawal as well as acceptance. Reverify after material changes or concerns. Never display verification evidence to a child.
+5. Check the person can decline freely and continue as a guest where allowed. On withdrawal, restrict profile use immediately across active sessions and follow the erasure procedure. Report inconsistent access under the [incident policy](../legal/incident-response.md).
+
+The service needs an independent verification process and protected records. An administrator clicking a button does not conduct that process. A recent sign-in check has a time window. Before launch, test a device handed to a child immediately after the adult signs in and require a fresh, adult-only interaction at the parent boundary.
+
+## Review a submission
+
+Review private media in the authorized review environment. Verify that the reviewed file, thumbnail, captions, quiz and metadata correspond to the exact version due to be published. Record an evidence reference and reviewer for each checkpoint.
+
+| Checkpoint | Evidence to examine | Hold when |
+| --- | --- | --- |
+| Eligibility | Independent adult verification, active creator approval, policy acceptance, applicable country | Any approval expired, missing or suspended |
+| Technical | Decodable format, actual size, duration, malware result, clean metadata, safe volume, flash review | Scanner unavailable, unsafe, incomplete or unable to interpret |
+| Provenance | Toolchain, production evidence, script source, character, voice, music and distribution rights | Real people or children, impersonation, prohibited material or unclear rights |
+| Automated assessment | Frame and scene analysis, OCR, transcript, text and audio checks covering every language | A check failed, is missing, or needs specialist review |
+| Human assessment | Full playback with audio, title, thumbnail, subtitle accuracy, hidden text, external contact cues, [policy](../legal/ai-content.md) | Unsafe, deceptive, inaccessible or inconsistent with the declarations |
+| Learning | Objective, primary sources, grade and age band, local curriculum, difficulty, quiz and explanation | Misleading diagram, unresolved claim, unavailable qualified reviewer or unsafe activity |
+| Distribution | Matching reviewed version, permitted audience and territories, current approval, no active stop or complaint | Asset changed, rights lapsed, open severe report or incomplete evidence |
+
+A technical scan, automation job or status value alone cannot satisfy review. Review all renditions and translations. Require an authorized human decision before publishing, including for first-party content. If the system cannot enforce these conditions, keep publishing disabled. Rejection reasons should be specific and respectful without disclosing sensitive evidence. Handle an [appeal](../legal/moderation.md) independently.
+
+## Respond to reports
+
+Acknowledge the concern and classify risk. Immediately restrict credible high-risk material, alert the trained lead and follow the [incident runbook](../legal/incident-response.md). Confirm feed, search, bookmarks, shared links, subtitles, thumbnails, media origin, manifests, segments and caches all respect the restriction. Check logged-out and signed-in access. Preserve required evidence under restricted custody. Never ask a child to repeat an upsetting experience or send a copy of suspect material. Record the decision, appeal route and follow-up before resolving the report.
+
+## Close an account or profile
+
+Authenticate and verify authority. Confirm whether the request covers a profile, consent, the whole account or specific data. Confirm other profiles survive a single-profile deletion. Verify current data, reports, logs, generated assets, pending jobs, derived media and cached copies against the retention register. Also check local state on sign-out, device change and app restart.
+
+For a full account, the API request begins a process. The operator must review deletion requests, remove remaining media and related files, invalidate any delivery caches, revoke sessions, complete Firebase identity deletion, reconcile processors and restrict any lawful exceptions. Avoid accepting a deletion receipt as proof of completed erasure. Track deadlines, instruct restore operators to reapply deletion records and verify absence with a second person before closing the case. Document any lawful hold, scope and expiry, then send confirmation through a verified adult channel.

@@ -1,0 +1,134 @@
+[
+  {
+    "id": "moon",
+    "title": "Pibu’s Moon Mission",
+    "category": "Space",
+    "language": "en",
+    "duration_seconds": 20,
+    "objective": "The Moon reflects sunlight as it travels around Earth.",
+    "description": "Ready to explore the Moon? Our Moon travels around Earth. It looks bright, but it's not a star. The Sun lights up the Moon. That light bounces back to us!",
+    "video_url": "moon.mp4",
+    "thumbnail_url": "moon.jpg",
+    "subtitle_url": "moon.vtt",
+    "quiz": {
+      "question": "Where does moonlight come from?",
+      "options": [
+        "Earth",
+        "The Sun",
+        "Mars"
+      ],
+      "answer": 1,
+      "explanation": "The Moon reflects sunlight as it travels around Earth."
+    }
+  },
+  {
+    "id": "whale",
+    "title": "Why Whales Sing",
+    "category": "Animals",
+    "language": "en",
+    "duration_seconds": 20,
+    "objective": "Humpback whales make long songs that travel underwater.",
+    "description": "Do you hear the ocean? Humpback whales can sing underwater. They repeat sounds in patterns. Those patterns make a song. It can travel for miles!",
+    "video_url": "whale.mp4",
+    "thumbnail_url": "whale.jpg",
+    "subtitle_url": "whale.vtt",
+    "quiz": {
+      "question": "Which animal sings underwater?",
+      "options": [
+        "Humpback whale",
+        "Butterfly",
+        "Elephant"
+      ],
+      "answer": 0,
+      "explanation": "Humpback whales make long songs that travel underwater."
+    }
+  },
+  {
+    "id": "rainbow",
+    "title": "How Rainbows Form",
+    "category": "Science",
+    "language": "en",
+    "duration_seconds": 20,
+    "objective": "Water droplets bend and spread sunlight into colours.",
+    "description": "Look! Sunshine and raindrops. Light bends as it enters a drop. It bounces inside the drop. The colours spread as they come out. Together, they make a rainbow!",
+    "video_url": "rainbow.mp4",
+    "thumbnail_url": "rainbow.jpg",
+    "subtitle_url": "rainbow.vtt",
+    "quiz": {
+      "question": "What helps sunlight make a rainbow?",
+      "options": [
+        "Leaves",
+        "Sand",
+        "Water drops"
+      ],
+      "answer": 2,
+      "explanation": "Water droplets bend and spread sunlight into colours."
+    }
+  },
+  {
+    "id": "bee",
+    "title": "The Busy Little Bee",
+    "category": "Environment",
+    "language": "en",
+    "duration_seconds": 20,
+    "objective": "Bees carry pollen between flowers, helping plants make seeds.",
+    "description": "Watch this little bee! It's drinking sweet nectar. Pollen sticks to its fuzzy body. It carries pollen to another flower. That can help the plant make seeds.",
+    "video_url": "bee.mp4",
+    "thumbnail_url": "bee.jpg",
+    "subtitle_url": "bee.vtt",
+    "quiz": {
+      "question": "What sticks to the bee?",
+      "options": [
+        "Pollen",
+        "Snow",
+        "Paint"
+      ],
+      "answer": 0,
+      "explanation": "Bees carry pollen between flowers, helping plants make seeds."
+    }
+  },
+  {
+    "id": "balloons",
+    "title": "Count the Balloons",
+    "category": "Mathematics",
+    "language": "en",
+    "duration_seconds": 20,
+    "objective": "Two balloons plus one balloon make three.",
+    "description": "Let's count some balloons! One pink balloon. One blue balloon makes two. Now add a yellow balloon. Two plus one makes three!",
+    "video_url": "balloons.mp4",
+    "thumbnail_url": "balloons.jpg",
+    "subtitle_url": "balloons.vtt",
+    "quiz": {
+      "question": "How many is two plus one?",
+      "options": [
+        "Two",
+        "Three",
+        "Four"
+      ],
+      "answer": 1,
+      "explanation": "Two balloons plus one balloon make three."
+    }
+  },
+  {
+    "id": "garden",
+    "title": "From Seed to Flower",
+    "category": "Science",
+    "language": "en",
+    "duration_seconds": 20,
+    "objective": "A sunflower grows from a seed with water, air, light and nutrients.",
+    "description": "Where do sunflowers come from? A seed needs water to sprout. Roots grow down into the soil. Green leaves use light to make food. Soon a yellow flower opens!",
+    "video_url": "garden.mp4",
+    "thumbnail_url": "garden.jpg",
+    "subtitle_url": "garden.vtt",
+    "quiz": {
+      "question": "What do leaves use to make food?",
+      "options": [
+        "Sand",
+        "Light",
+        "Music"
+      ],
+      "answer": 1,
+      "explanation": "A sunflower grows from a seed with water, air, light and nutrients."
+    }
+  }
+]

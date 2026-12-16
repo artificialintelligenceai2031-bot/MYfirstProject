@@ -1,0 +1,78 @@
+{
+  "name": "Pibzu \u2022 Moral story generation",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Editorial input",
+      "position": [
+        0,
+        0
+      ],
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "entry",
+              "type": "string"
+            },
+            {
+              "name": "revision",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "9e99a269-5464-59e4-b656-58e8dab0c1cc"
+    },
+    {
+      "name": "Moral story generation",
+      "position": [
+        320,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://pibzu-worker:8200/run/moral",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { entry: $json.entry, revision: $json.revision } }}",
+        "options": {
+          "timeout": 2400000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          }
+        }
+      },
+      "id": "05137ca0-cfc0-5eb8-84dc-5a20d30a1ace"
+    }
+  ],
+  "connections": {
+    "Editorial input": {
+      "main": [
+        [
+          {
+            "node": "Moral story generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

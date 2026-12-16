@@ -1,0 +1,78 @@
+{
+  "name": "Pibzu \u2022 Multilingual video generation",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Editorial input",
+      "position": [
+        0,
+        0
+      ],
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "entry",
+              "type": "string"
+            },
+            {
+              "name": "revision",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "256bbfab-640e-5bdc-acd8-2b06f34a2aeb"
+    },
+    {
+      "name": "Multilingual video generation",
+      "position": [
+        320,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://pibzu-worker:8200/run/multilingual",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { entry: $json.entry, revision: $json.revision } }}",
+        "options": {
+          "timeout": 2400000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          }
+        }
+      },
+      "id": "d699fbf2-a90c-5e5c-95db-136076d92e33"
+    }
+  ],
+  "connections": {
+    "Editorial input": {
+      "main": [
+        [
+          {
+            "node": "Multilingual video generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
