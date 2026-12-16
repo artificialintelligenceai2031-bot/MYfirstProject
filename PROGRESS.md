@@ -9,9 +9,18 @@ The supplied usage screenshot showed 97% left in the five-hour window and 83% we
 - Built the Android debug APK. Four policy tests and two Robolectric Compose tests passed. The cloud computer has a read-only home directory. For the rerun, the test JVM used a writable user.home and Maven Central at repo.maven.apache.org via a temporary Gradle init script. No assertions were skipped.
 - Backend pytest passed 19 tests with one TestClient deprecation warning. No live cloud resources or billed services were provisioned.
 
+## Studio and guest safety checkpoint
+
+Live credit data was unavailable. No new paid services were configured.
+
+- Fetched main. Fixed the missing Trivy release and Android SDK tool path in GitHub Actions at 58c8561. See [the verification run](https://github.com/artificialintelligenceai2031-bot/MYfirstProject/actions/runs/49771779716).
+- Both Next.js production builds passed. Five Creator Studio tests and five new Admin Studio tests passed. The previous empty admin suite now checks admin roles, separation of review and publication, design allowlists and scheduling.
+- Added two browser checks against a temporary API and SQLite catalog. Verified five guest plays, replay, shared link gating, urgent report removal and denial of the original media URL. Both passed twice consecutively with a phone viewport and Hindi browser locale. See [web setup](web/README.md).
+- No Firebase studio project configuration was supplied. Real Google login and role grants remain untested. No Android emulator or physical device was available for this checkpoint.
+
 ## Resume here
 
-1. Fetch main and check GitHub Actions for the latest revision. Verify both Next.js studio builds and tests, including Firebase Google auth in an isolated test project. Review configuration and role assignment before using real accounts.
+1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.
 2. Follow README.md and test playback, five distinct guest videos, reporting, parental consent, time limits and profile switching on an emulator and a low-memory device. The APK has only been built locally. No physical-device test or release signing yet.
 3. Exercise a private upload through the scanner, review, approval, HLS playback and emergency removal. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Complete database documentation, Postman export, deployment and cost guidance. Validate automation against sandbox providers before enabling it.
 4. Resolve cross-device restrictions, guardian verification, country controls, child safety review, licensing, accessibility and supervised usability checks before release. Review all policy drafts. The six bundled development lessons require human sign-off before any public use.
