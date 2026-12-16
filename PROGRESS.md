@@ -31,6 +31,11 @@ Live credit data was unavailable. No new paid services were configured.
 - Generated [Postman requests](api-docs/README.md) for all 53 operations. Newman ran eight public reads with 13 assertions and skipped all Family requests by default. The official schema download returned HTTP 403. Verified against FastAPI route definitions and request models instead. No authenticated requests were sent to live services.
 - Backend pytest passed 21 tests with five opt-in emulator tests skipped in this run. Next independent task is the deployment and cost guide, including a staging readiness checklist.
 
+## Swipe playback checkpoint
+
+- An intentional swipe to a different lesson now requests playback in either direction in the web and Android feeds. Mute carries over. Opening the feed and tapping Next retain their previous behavior. A restrictive browser may start playback muted.
+- Web production build and all four Playwright cases passed. Chromium touch tests checked playback time, previous clip pause, both directions, retained mute and the guest gate. Android debug build and seven JVM tests passed including swipe decision tests. Native playback still needs physical-device verification. No paid services used.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

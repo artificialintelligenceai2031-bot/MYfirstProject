@@ -69,6 +69,9 @@ fun Artwork(vm: Family, video: Video, modifier: Modifier) {
     }
 }
 
+internal fun shouldStartClip(previous: Int, settled: Int, buttonTarget: Int?) =
+    previous != settled && settled != buttonTarget
+
 @Composable
 fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Unit) {
     val initial = remember { requested }
@@ -79,9 +82,13 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
     var retry by remember { mutableIntStateOf(0) }
     val pager = rememberPagerState { clips.size }
     val scope = rememberCoroutineScope()
-    var manual by remember { mutableStateOf(false) }
-    var automatic by remember { mutableStateOf(false) }
     val page = pager.settledPage
+    val muted = remember { mutableStateOf(false) }
+    var previous by remember { mutableIntStateOf(page) }
+    var buttonTarget by remember { mutableStateOf<Int?>(null) }
+    // Capture intent before the pager composes the newly settled movie.
+    val automatic = remember(page) { shouldStartClip(previous, page, buttonTarget) }
+    SideEffect { previous = page }
     val nearEnd = clips.size - page < 4
     LaunchedEffect(nearEnd,retry,offset) {
         if (!nearEnd || !more || error) return@LaunchedEffect
@@ -101,17 +108,16 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
         catch (_: Exception) { error = true }
     }
     val move: (Int,Boolean) -> Unit = { delta, play ->
-        automatic = play
-        manual = true
+        buttonTarget = if (play) null else page + delta
         if (vm.showHint) vm.toggle("hint",true)
         scope.launch {
             if (vm.reduceMotion) pager.scrollToPage(page+delta)
             else pager.animateScrollToPage(page+delta)
         }
     }
-    LaunchedEffect(page) {
-        if (!manual) automatic = false
-        manual = false
+    LaunchedEffect(page, pager.isScrollInProgress) {
+        if (pager.isScrollInProgress) return@LaunchedEffect
+        buttonTarget = null
         if (page > 0 && vm.showHint) vm.toggle("hint",true)
     }
     val active = clips.getOrNull(page)
@@ -142,7 +148,7 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
                     if (index == page) {
                         if (vm.profile == null && !canWatch(clip.id, vm.guestSeen, vm.config.guest_limit)) {
                             LaunchedEffect(clip.id) { go("login") }
-                        } else Movie(vm, clip, go, automatic, hasNext) { auto ->
+                        } else Movie(vm, clip, go, automatic, hasNext, muted) { auto ->
                             if (hasNext) move(1,auto) else go("explore")
                         }
                     } else Artwork(vm,clip,Modifier.fillMaxSize())
@@ -176,7 +182,7 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
 }
 
 @Composable
-fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, hasNext: Boolean, next: (Boolean) -> Unit) {
+fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, hasNext: Boolean, muteState: MutableState<Boolean>, next: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     val profile = vm.profile
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
@@ -185,7 +191,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
     var failed by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
     var position by remember { mutableFloatStateOf(0f) }
-    var muted by remember { mutableStateOf(false) }
+    var muted by muteState
     var panel by remember { mutableStateOf("") }
     var request by remember { mutableIntStateOf(if (automatic) 1 else 0) }
     val bookmarked = vm.saved[clip.id] ?: clip.saved

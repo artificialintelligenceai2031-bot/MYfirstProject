@@ -34,6 +34,8 @@ function App(){
  const [term,search]=useState('')
  const [language,setLanguage]=useState('')
  const [category,filter]=useState('')
+ const [swipedTo,setSwipedTo]=useState('')
+ const [muted,mute]=useState(false)
  const [index,choose]=useState(0)
  const [question,quiz]=useState<Video>()
  const [answer,respond]=useState<number>()
@@ -50,12 +52,13 @@ function App(){
  const little=profile?.age_group==='3-5'
  const limit=conf?.guest_limit??5
  const blocked=(v:Video)=>!profile&&!watchLog.includes(v.id)&&watchLog.length>=limit
- const scope=(p?:Profile)=>{selectProfile(p);setMenu('');setPage('Home');choose(0);load(true);like([]);reload(v=>v+1)}
+ const scope=(p?:Profile)=>{setSwipedTo('');selectProfile(p);setMenu('');setPage('Home');choose(0);load(true);like([]);reload(v=>v+1)}
  const close=()=>{setMenu('');say('');respond(undefined)}
- const go=(p:string)=>{close();setPage(p);search('');filter('');setLanguage('');window.scrollTo(0,0)}
- function watch(v:Video){
+ const go=(p:string)=>{setSwipedTo('');close();setPage(p);search('');filter('');setLanguage('');window.scrollTo(0,0)}
+ function watch(v:Video,swipe=false){
   if(blocked(v)){setMenu('Parent');return}
   go('Home');choose(clips.indexOf(v))
+  if(swipe)setSwipedTo(v.id)
  }
  function seen(){
   if(profile||watchLog.includes(active.id))return
@@ -118,7 +121,8 @@ function App(){
  page==='Home'?<main className="home">
  <div className="hero">
  {blocked(active)?<div className="player locked"><img src="/pibu.svg" width="125" alt="Pibu"/><button className="primary" onClick={()=>setMenu('Parent')}>Ask a parent</button></div>:
- <Player key={active.id} clip={active} profile={profile} block={!!menu} next={next?()=>watch(next):undefined} back={index?()=>watch(clips[index-1]):undefined} seen={seen} onBreak={()=>setMenu('Break')}/>}
+ <Player key={active.id} clip={active} profile={profile} block={!!menu} startAfterSwipe={swipedTo===active.id} muted={muted} mute={mute}
+ next={next?swipe=>watch(next,swipe):undefined} back={index?swipe=>watch(clips[index-1],swipe):undefined} seen={seen} onBreak={()=>setMenu('Break')}/>}
  <div className="actions">
  {!little&&<button onClick={()=>protectedMenu('Reactions')} aria-label="Like"><span><Heart color="#fc6384" fill="#fc6384"/></span>{liked.includes(active.id)?'Liked':'Like'}</button>}
  <button onClick={save}><span><Bookmark color="#9573ee" fill={active.saved?'#6640cd':'#9573ee'}/></span>{active.saved?'Saved':'Save'}</button>

@@ -1,0 +1,45 @@
+import {test,expect} from '@playwright/test'
+
+test.use({hasTouch:true,isMobile:true})
+
+test('vertical swipes start the selected clip, preserve mute and respect the guest limit',async({page})=>{
+  const input=await page.context().newCDPSession(page)
+  async function swipe(distance:number){
+    for(let i=0;i<=8;i++){
+      await input.send('Input.dispatchTouchEvent',{
+        type:i===0?'touchStart':'touchMove',
+        touchPoints:[{x:165,y:390+distance*(i/8-.5)}]
+      })
+    }
+    await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+  }
+  const video=page.locator('video')
+  async function playing(){
+    await expect.poll(()=>video.evaluate(v=>!v.paused&&v.currentTime>.5)).toBe(true)
+  }
+  await page.route('**/api/v1/app-config',async route=>{
+    const response=await route.fetch()
+    await route.fulfill({response,json:{...await response.json(),guest_limit:2}})
+  })
+  await page.goto('/')
+  await expect(page.locator('h1')).toHaveText('Pibu’s Moon Mission')
+  await expect(video).toHaveJSProperty('paused',true)
+  await swipe(260)
+  await expect(video).toHaveJSProperty('paused',true)
+  await swipe(-260)
+  await expect(page.locator('h1')).toHaveText('Why Whales Sing')
+  await playing()
+  if(!await video.evaluate(v=>v.muted))await page.getByRole('button',{name:'Mute',exact:true}).tap()
+  await expect(video).toHaveJSProperty("muted",true)
+  const previous=await video.elementHandle()
+  await swipe(260)
+  await expect(page.locator('h1')).toHaveText('Pibu’s Moon Mission')
+  await playing()
+  expect(await previous!.evaluate(v=>(v as HTMLVideoElement).paused)).toBe(true)
+  await expect(video).toHaveJSProperty('muted',true)
+  await swipe(-260)
+  await playing()
+  await swipe(-260)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(video).toHaveJSProperty('paused',true)
+})
