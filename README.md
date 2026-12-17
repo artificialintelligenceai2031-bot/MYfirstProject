@@ -52,3 +52,5 @@ For each of creator-portal and admin-portal, copy its .env.example to .env.local
 See [Database access and local emulator tests](database/README.md) for Firestore setup, query limitations and recovery guidance.
 
 See [API examples and Postman setup](api-docs/README.md) for the read-only guest checks and role-specific requests.
+
+See the [private staging guide](infrastructure/README.md) and [interactive monthly cost planner](infrastructure/costs.html) before considering deployment.

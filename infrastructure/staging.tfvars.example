@@ -1,0 +1,20 @@
+# Copy to staging.tfvars and replace the placeholder before planning.
+project_id = "your-project-staging"
+region     = "us-central1"
+
+# Bootstrap without app services or external exposure.
+images                 = {}
+api_url                = ""
+origins                = []
+edge_hosts             = {}
+public_launch_approved = false
+schedule_due           = false
+app_check              = false
+review_url             = ""
+review_image           = ""
+review_model           = ""
+
+# Empty values disable budget and email alerts. Supply locally before deployment.
+billing_account = ""
+budget_usd      = 200
+alert_email     = ""

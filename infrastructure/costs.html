@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pibzu monthly cost planner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f9fa;color:#20304a;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:26px 4%}h1{margin:0;letter-spacing:-.04em}h2{font-size:19px}
+header,section{background:white;border:1px solid #d7e6ea;padding:22px;border-radius:18px;margin:14px 0}
+header{background:#163453;color:white}header b{color:#71efda;font-size:24px}
+.grid,nav{display:flex;flex-wrap:wrap;gap:14px}.grid label{flex:1 1 170px}
+label,th{font-size:14px;font-weight:650}input,button{font:inherit;color:inherit;padding:10px;border-radius:10px;border:1px solid #a5bdce;width:100%;background:white}
+button{width:auto;font-weight:650;cursor:pointer}button:hover{background:#dcfff4}
+input:invalid{border:2px solid #af2339}.stats{background:#cdf6eb}.stats div{flex:1 1 156px}.stats strong{display:block;font-size:23px}
+table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}td,th{border-bottom:1px solid #dae8ec;padding:9px 4px}td:first-child,th:first-child{text-align:left}td input{width:106px;text-align:right}small{display:block;color:#44617a}.scroll{overflow-x:auto}a{color:#007468}
+@media(max-width:550px){section,header{padding:13px}.grid label{flex-basis:125px}body{font-size:14px}}
+</style>
+<main>
+<header><b>pibzu</b><h1>Monthly cost planner</h1>
+<p>Illustrative US dollars for a 30-day month. These editable assumptions are not verified vendor prices. Replace them with regional quotes before approving spending.</p></header>
+<nav><button data-scale="0">Pilot</button><button data-scale="1">Growing</button><button data-scale="2">Large</button><button id="reset">Reset rates &amp; usage</button></nav>
+<section><h2>Usage assumptions</h2><div class="grid" id="usage"></div>
+<p>Presets change viewers, submissions and library size. Rates stay as edited. All calculations run on your device.</p></section>
+<section class="grid stats" aria-live="polite">
+<div>Plays<strong id="plays"></strong></div><div>Media sent<strong id="traffic"></strong></div>
+<div>Cloud &amp; tools<strong id="cloud"></strong></div><div>Including people<strong id="total"></strong></div></section>
+<section><h2>Monthly quantities and rates</h2>
+<div class="scroll"><table><thead><tr><th>Service / unit</th><th>Quantity</th><th>USD per unit</th><th>USD</th></tr></thead><tbody></tbody></table></div></section>
+<section><h2>How to interpret this estimate</h2>
+<p>Transfer uses average delivered seconds × megabits per second ÷ 8,000 per play in decimal GB. Include buffering, replays and abandoned starts in your measurements. Pibzu currently serves video through the API without CDN caching. The CDN row covers optional studio assets only.</p>
+<p>Run seconds are billed instance time, including the API, FFmpeg, reviewer and studios. All are modeled at 2 vCPU and 4 GiB, conservatively overstating the 1 GiB studio memory. Use measured instance seconds after a trial. Firestore reads include feed scans and media authorization. Adjust for catalog size and HLS segments. Writes include interactions.</p>
+<p>AI allowances include inference only. Multiply transcoder output minutes by the number of renditions if switching from FFmpeg. Human review covers all submitted minutes plus review overhead. Fixed monthly allowances cover small services and operations. Free tiers, discounts, taxes and unusual traffic spikes are excluded. Budget notifications cannot cap spending.</p>
+<p>Verify with the <a href="https://cloud.google.com/products/calculator">Google Cloud calculator</a>, contracted AI rates, staffing quotes and the <a href="https://n8n.io/pricing/">n8n price list</a>. Keep the project private until launch approval.</p></section>
+</main>
+<script>
+const fields=[
+ ['users','Daily viewers',100],['views','Plays per viewer/day',5],['seconds','Delivered seconds/play',20],['mbps','Average Mbps',1.5],
+ ['uploads','Uploads/month',30],['minutes','Minutes/upload',1],['library','Stored GB (all versions)',20],
+ ['reads','Reads/play',100],['writes','Writes/play',1],['requests','API requests/play',10],
+ ['time','Instance sec/play',1],['render','Instance sec/upload',60],['review','Human min/upload',3],
+ ['generate','AI generated min/month',0],['transcode','Transcoder output min',0],['cdn','Studio CDN GB',0],['logs','Billable logging GiB',0],['backup','Backup GiB',1]]
+const lines=[
+ ['Cloud Run CPU','vCPU-second',.000024,x=>2*x.run],
+ ['Cloud Run memory','GiB-second',.0000025,x=>4*x.run],
+ ['Cloud Run requests','million',.40,x=>x.plays*x.requests/1e6],
+ ['Firestore reads','100k',.03,x=>x.plays*x.reads/1e5],
+ ['Firestore writes','100k',.09,x=>x.plays*x.writes/1e5],
+ ['Cloud Storage','GB-month',.02,x=>x.library],
+ ['CDN','GB',.08,x=>x.cdn],
+ ['Video data transfer','GB',.12,x=>x.traffic],
+ ['Transcoder API','output minute',.03,x=>x.transcode],
+ ['AI moderation','input minute',.05,x=>x.uploads*x.minutes],
+ ['AI video generation','generated minute',10,x=>x.generate],
+ ['Logging','GiB',.5,x=>x.logs],
+ ['Monitoring','monthly allowance',2,()=>1],
+ ['n8n','monthly allowance',0,()=>1],
+ ['Database backups','GiB-month',.03,x=>x.backup],
+ ['Domain','monthly share',1.5,()=>1],
+ ['Other infrastructure','monthly allowance',5,()=>1],
+ ['Human moderation','hour',20,x=>x.uploads*x.review/60],
+ ['Legal and operations','monthly allowance',100,()=>1]]
+const el=id=>document.getElementById(id)
+const number=n=>n.toLocaleString('en-US',{maximumFractionDigits:5})
+const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'})
+function control(id,label,value){
+ return '<input type="number" min="0" step="any" required id="'+id+'" aria-label="'+label+'" value="'+value+'">'
+}
+el('usage').innerHTML=fields.map(([id,label,val])=>'<label>'+label+control(id,label,val)+'</label>').join('')
+document.querySelector('tbody').innerHTML=lines.map(([name,unit,rate],i)=>'<tr><td>'+name+'<small>'+unit+'</small></td><td id="q'+i+'"></td><td>'+control('r'+i,name+' rate',rate)+'</td><td id="c'+i+'"></td></tr>').join('')
+function update(){
+ const valid=!document.querySelector('input:invalid')
+ const x=Object.fromEntries(fields.map(([id])=>[id,el(id).valueAsNumber]))
+ x.plays=x.users*x.views*30
+ x.traffic=x.plays*x.seconds*x.mbps/8000
+ x.run=x.plays*x.time+x.uploads*x.render
+ let total=0,cloud=0
+ lines.forEach(([, , ,measure],i)=>{
+   const qty=measure(x), amount=qty*el('r'+i).valueAsNumber
+   el('q'+i).textContent=valid?number(qty):'—'
+   el('c'+i).textContent=valid?money(amount):'—'
+   total+=amount
+   if(i<lines.length-2)cloud+=amount
+ })
+ el('plays').textContent=valid?number(x.plays):'—'
+ el('traffic').textContent=valid?number(x.traffic)+' GB':'—'
+ el('cloud').textContent=valid?money(cloud):'—'
+ el('total').textContent=valid?money(total):'Check inputs'
+}
+document.addEventListener('input',update)
+document.querySelectorAll('[data-scale]').forEach(b=>b.onclick=()=>{
+ const values=[[100,30,20],[1000,300,200],[10000,3000,2000]][b.dataset.scale]
+ ;['users','uploads','library'].forEach((id,i)=>el(id).value=values[i])
+ update()
+})
+el('reset').onclick=()=>{document.querySelectorAll('input').forEach(input=>input.value=input.defaultValue);update()}
+update()
+</script>
+</html>

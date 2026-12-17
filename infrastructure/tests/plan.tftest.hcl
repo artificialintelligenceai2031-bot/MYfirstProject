@@ -70,3 +70,37 @@ run "managed_reviewer" {
     error_message = "Stage private review files only in the isolated bucket."
   }
 }
+
+run "reject_edge_without_app_check" {
+  command = plan
+  variables {
+    images                 = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    api_url                = "https://api.invalid"
+    edge_hosts             = { api = "api.invalid" }
+    review_url             = "https://review.invalid"
+    public_launch_approved = true
+  }
+  expect_failures = [google_cloud_run_v2_service_iam_member.public_edge["api"]]
+}
+
+run "reject_edge_without_reviewer" {
+  command = plan
+  variables {
+    images                 = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    api_url                = "https://api.invalid"
+    edge_hosts             = { api = "api.invalid" }
+    app_check              = true
+    public_launch_approved = true
+  }
+  expect_failures = [google_cloud_run_v2_service_iam_member.public_edge["api"]]
+}
+
+run "reject_private_scheduler" {
+  command = plan
+  variables {
+    images       = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    api_url      = "https://api.invalid"
+    schedule_due = true
+  }
+  expect_failures = [google_cloud_scheduler_job.publish[0]]
+}

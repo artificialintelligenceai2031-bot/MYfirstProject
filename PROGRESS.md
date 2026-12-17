@@ -29,18 +29,25 @@ Live credit data was unavailable. No new paid services were configured.
 - GitHub Actions passed for 40e8b82 and 8b11d33. No live credit reading or paid services were used.
 - Kept the existing design and fixed the narrow Explore search field. Verified the search prompt, results and language filter in Chromium. All three browser tests and the web production build passed.
 - Generated [Postman requests](api-docs/README.md) for all 53 operations. Newman ran eight public reads with 13 assertions and skipped all Family requests by default. The official schema download returned HTTP 403. Verified against FastAPI route definitions and request models instead. No authenticated requests were sent to live services.
-- Backend pytest passed 21 tests with five opt-in emulator tests skipped in this run. Next independent task is the deployment and cost guide, including a staging readiness checklist.
+- Backend pytest passed 21 tests with five opt-in emulator tests skipped in this run.
 
 ## Swipe playback checkpoint
 
 - An intentional swipe to a different lesson now requests playback in either direction in the web and Android feeds. Mute carries over. Opening the feed and tapping Next retain their previous behavior. A restrictive browser may start playback muted.
 - Web production build and all four Playwright cases passed. Chromium touch tests checked playback time, previous clip pause, both directions, retained mute and the guest gate. Android debug build and seven JVM tests passed including swipe decision tests. Native playback still needs physical-device verification. No paid services used.
 
+## Private staging preparation
+
+- The full GitHub workflow passed for 561ac8b. Live credit data was unavailable. No live infrastructure changes or paid services were initiated.
+- Added a [private deployment guide](infrastructure/README.md), bootstrap example and interactive calculator. The calculator uses editable illustrative prices because official Google pricing pages returned HTTP 403. Verify current unit rates and measure real load before budgeting.
+- Terraform validation and eight mock plans passed. Added rejection cases for a missing App Check gate, missing reviewer and private scheduler. The mobile planner test checks totals, rate changes and invalid inputs.
+- Next independent task is Android App Check support and release configuration checks. Keep the public edge disabled pending client integration and real Firebase staging tests.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.
 2. Follow README.md and test playback, five distinct guest videos, reporting, parental consent, time limits and profile switching on an emulator and a low-memory device. The APK has only been built locally. No physical-device test or release signing yet.
-3. Exercise a private upload through the scanner, review, approval, HLS playback and emergency removal. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Complete deployment and cost guidance. Validate automation against sandbox providers before enabling it.
+3. Exercise a private upload through the scanner, review, approval, HLS playback and emergency removal. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Verify deployment assumptions and actual pricing. Validate automation against sandbox providers before enabling it.
 4. Resolve cross-device restrictions, guardian verification, country controls, child safety review, licensing, accessibility and supervised usability checks before release. Review all policy drafts. The six bundled development lessons require human sign-off before any public use.
 
 This is an initial development build. Google login, live moderation, cloud integration, store submission and public access have not been validated end to end. See documentation/quality.md and documentation/release.md.
