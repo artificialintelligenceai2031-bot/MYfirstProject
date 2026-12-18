@@ -49,11 +49,12 @@ def owned_profile(db, user: Principal, uid, write=False):
 
 
 def active_profile(db, request: Request, user, required=True):
-    uid = request.headers.get("X-Profile-Id")
-    if not uid:
+    profiles = request.headers.getlist("X-Profile-Id")
+    if not profiles:
         check(not required, "Please choose a child profile", 422)
         return None
-    return owned_profile(db, user, uid)
+    check(len(profiles) == 1 and profiles[0].strip(), "Choose one profile", 422)
+    return owned_profile(db, user, profiles[0])
 
 
 def allowed_catalog(db):

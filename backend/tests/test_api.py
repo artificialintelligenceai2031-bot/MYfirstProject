@@ -2,6 +2,7 @@
 import os
 import subprocess
 import uuid
+from urllib.parse import urljoin
 
 from datetime import datetime, timedelta, timezone
 from time import time
@@ -151,6 +152,41 @@ def test_configuration_and_alerts(client):
     assert client.get("admin/audit_logs").json()["total"] >= 6
 
 
+def test_ambiguous_media_profiles(client):
+    video = client.get("videos/moon").json()
+    sign_in("review", "moderator")
+    for headers in ({"X-Profile-Id": ""}, [("X-Profile-Id", "first"), ("X-Profile-Id", "second")]):
+        assert client.get(video["video_url"], headers=headers).status_code == 422
+        assert client.get("feed", headers=headers).status_code == 422
+
+
+def streaming_links(client, video):
+    links = [video[key] for key in ("video_url", "thumbnail_url", "subtitle_url", "hls_url")]
+    def children(url):
+        response = client.get(url)
+        assert response.status_code == 200 and response.text.startswith("#EXTM3U")
+        return [urljoin(url, line) for line in response.text.splitlines() if line and not line.startswith("#")]
+
+    variants = children(video["hls_url"])
+    assert variants
+    for variant in variants:
+        segments = children(variant)
+        assert segments and all(segment.endswith(".ts") for segment in segments)
+        links.extend([variant, *segments])
+    return links
+
+
+def check_media(client, links, status, headers=None):
+    for link in links:
+        response = client.get(link, headers={"Range": "bytes=0-3", **(headers or {})})
+        assert response.status_code == status, link
+        assert response.headers["cache-control"] == "private, no-store"
+        if status == 206:
+            assert len(response.content) == 4
+        else:
+            assert "content-range" not in response.headers
+
+
 def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     sign_in("author")
     profile = {"country":"IN","name":"Animation Club","copyright":True,"policy":True}
@@ -177,6 +213,10 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
             "language":"en","objective":"Learn","upload_id":ticket["upload_id"],"copyright":True,
             "ai_generated":True,"ai_tool":"AI","script_source":"Original","voice_rights":"None",
             "music_rights":"None","evidence":"Production notes"}
+    captions = b"WEBVTT\n\n00:00.000 --> 00:00.900\nScience"
+    sub = client.post("videos/upload-url", json={"filename": "clip.vtt", "size": len(captions)}).json()
+    assert client.put(sub["upload_url"], content=captions).status_code == 200
+    data["subtitle_id"] = sub["upload_id"]
     headers = {"Idempotency-Key":"video"}
     route = client.post("videos",json=data,headers=headers).json()
     vid = route["id"]
@@ -196,6 +236,13 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     monkeypatch.setattr(media,"_review",lambda *_:True)
     response = client.post("admin/"+url+"/retry",json={}).json()
     assert response["status"] == "HUMAN_REVIEW"
+    links = streaming_links(client, response)
+    sign_in("author")
+    check_media(client, links, 206)
+    sign_in("stranger")
+    check_media(client, links, 404)
+    app.dependency_overrides.clear()
+    check_media(client, links, 404)
     sign_in("author","admin")
     assert client.post("admin/"+url+"/approve",json={}).status_code == 403
     sign_in("review","moderator")
@@ -206,10 +253,29 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     app.dependency_overrides.clear()
     public = client.get(url).json()
     assert "evidence" not in public and "upload_id" not in public and "asset_key" not in public
-    assert client.get(public["hls_url"]).text.startswith("#EXTM3U")
-    sign_in("review","admin")
-    assert client.post("admin/"+url+"/remove",json={}).status_code == 200
-    assert client.get(public["hls_url"]).status_code == 404
+    check_media(client, links, 206)
+    sign_in("review", "admin")
+    client.post("consents", json={"accepted": True})
+    pid = client.post("profiles", json={"nickname":"Pibu","age_group":"6-8","avatar":"bee"}).json()["id"]
+    profile_headers = {"X-Profile-Id": pid}
+    check_media(client, links, 206, profile_headers)
+    assert client.put("parent/settings", json={"profile_id": pid, "blocked_creators": ["author"]}).status_code == 200
+    check_media(client, links, 404, profile_headers)
+
+    app.dependency_overrides.clear()
+    assert client.post(url+"/report", json={"reason": "Review needed", "urgent": True}).status_code == 200
+    assert vid not in {item["id"] for item in client.get("feed").json()["items"]}
+    check_media(client, links, 404)
+    sign_in("author")
+    check_media(client, links, 404)
+    sign_in("review", "admin")
+    check_media(client, links, 206)
+    assert client.post("admin/"+url+"/remove", json={}).status_code == 200
+    check_media(client, links, 404)
+    sign_in("author")
+    check_media(client, links, 404)
+    app.dependency_overrides.clear()
+    check_media(client, links, 404)
 
 
 def test_scheduled_publish_and_automation(client):

@@ -57,7 +57,13 @@ Live credit data was unavailable. No new paid services were configured.
 
 - GitHub checks passed for 46e9d9c. Added a dedicated scheduler identity when scheduling is enabled. The worker retains the trigger only when the dedicated scheduler is absent. See infrastructure/README.md for the n8n configuration.
 - Passed 41 local backend tests, 32 Firestore emulator tests including the five skipped locally, seven worker tests and eight Terraform mock plans. Google identity responses were simulated. No live cloud changes.
-- Next independent task is testing private media access and emergency removal across playlists and segments. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
+
+## Media access and emergency removal
+
+- GitHub checks passed for 8502d8d. Restricted private creator previews and rejected empty or duplicate profile headers. After an urgent hold only independent reviewers can access processed media. Removal blocks new API requests for every role. Previously buffered bytes cannot be recalled.
+- The generated clip test checks saved URLs for MP4, poster, captions, HLS playlists and segments before publication, after publication, with a parental block, under a safety hold and after removal. It uses a simulated scanner verdict.
+- Passed 42 backend tests and 33 Firestore emulator tests, including the five emulator-only tests skipped in the first run. These suites overlap.
+- Next independent task is testing profile changes and parental controls during active playback on the web viewer. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
 
 ## Resume here
 

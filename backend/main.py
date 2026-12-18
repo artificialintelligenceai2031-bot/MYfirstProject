@@ -126,8 +126,14 @@ def video(uid: str, request: Request, user: User, db: DB):
 @app.get(prefix+"/media/{uid}/{filename}")
 def asset(uid: str, filename: str, request: Request, user: User, db: DB):
     row = db.get("videos", uid, True)
-    if "X-Profile-Id" in request.headers or not (user.reviewer or user.uid == row["creator_id"]) or row["status"] == "REMOVED":
-        require_visible(db, uid, active_profile(db, request, user, required=False))
+    check(row["status"] != "REMOVED", "Video unavailable", 404)
+    owner = bool(user.uid) and user.uid == row["creator_id"]
+    if "X-Profile-Id" in request.headers:
+        require_visible(db, uid, active_profile(db, request, user))
+    elif owner and row["status"] in {"AI_REVIEW", "HUMAN_REVIEW", "APPROVED", "SCHEDULED"}:
+        user.creator(db)
+    elif not (user.reviewer and not owner):
+        require_visible(db, uid)
     if row.get("bundled"):
         check(filename in (row.get("video_url"), row.get("thumbnail_url"), row.get("subtitle_url")),
               "Not found", 404)
