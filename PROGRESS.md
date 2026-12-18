@@ -41,7 +41,13 @@ Live credit data was unavailable. No new paid services were configured.
 - The full GitHub workflow passed for 561ac8b. Live credit data was unavailable. No live infrastructure changes or paid services were initiated.
 - Added a [private deployment guide](infrastructure/README.md), bootstrap example and interactive calculator. The calculator uses editable illustrative prices because official Google pricing pages returned HTTP 403. Verify current unit rates and measure real load before budgeting.
 - Terraform validation and eight mock plans passed. Added rejection cases for a missing App Check gate, missing reviewer and private scheduler. The mobile planner test checks totals, rate changes and invalid inputs.
-- Next independent task is Android App Check support and release configuration checks. Keep the public edge disabled pending client integration and real Firebase staging tests.
+
+## Android App Check and release checks
+
+- Verified GitHub Actions passed for 1ff5f8a. Added Play Integrity for signed-in Android release requests and optional debug attestation. Guest requests remain anonymous.
+- Release builds check required properties, HTTPS endpoints, link host and ID formats. CI uses separate synthetic settings for the release bundle and keeps synthetic settings out of the debug APK.
+- Local checks passed for nine debug tests, six release tests, debug APK assembly, both negative configuration cases and a synthetic release bundle. Live attestation remains unverified.
+- Next independent task is automated App Check rejection tests for the backend. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
 
 ## Resume here
 

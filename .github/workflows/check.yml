@@ -74,7 +74,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: >-
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
-      - run: ./gradlew --no-daemon test assembleDebug bundleRelease
+      - run: |
+          ./gradlew testDebugUnitTest assembleDebug
+          bash check-release.sh
         working-directory: android-app
       - uses: actions/upload-artifact@v4
         with:

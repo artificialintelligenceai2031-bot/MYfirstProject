@@ -34,11 +34,13 @@ Install JDK 17, Android SDK 36 and build tools 35.0.0. Set ANDROID_HOME and run 
 ./gradlew installDebug
 ```
 
-Use the standard emulator with the API running on the host. The test APK is app/build/outputs/apk/debug/app-debug.apk. For a USB device use adb reverse tcp:8100 tcp:8100 and override -Ppibzu.debugApi=http://127.0.0.1:8100/ with an appropriate debug network policy. For release set pibzu.api to the HTTPS backend root and pibzu.host to the verified domain before running ./gradlew bundleRelease. Configure signing separately. The default release host intentionally cannot resolve.
+Use the standard emulator with the API running on the host. The test APK is app/build/outputs/apk/debug/app-debug.apk. For a USB device use adb reverse tcp:8100 tcp:8100 and override -Ppibzu.debugApi=http://127.0.0.1:8100/ with an appropriate debug network policy. For release set pibzu.api to the HTTPS backend root and pibzu.host to the verified domain before running ./gradlew bundleRelease. Configure signing separately. Run `./gradlew :app:verifyReleaseConfig` to check the required properties listed below before building. Missing settings block release builds.
 
 ## Authenticated areas
 
 Create a dedicated Firebase test project with Google sign-in and register the clients, OAuth origins and Android signing fingerprints. Supply server credentials via Application Default Credentials outside Git. Set Gradle properties with the pibzu. prefix for webClientId, firebaseAppId, firebaseApiKey, firebaseProject and policy. For web set VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_AUTH_DOMAIN and VITE_FIREBASE_APP_ID in web/.env.local. No substitute login is provided. Adult verification, role grants and guardian consent are separate steps. Use synthetic test accounts only.
+
+Android releases use Firebase App Check with Play Integrity for signed-in API and same-origin media requests. Guest calls stay anonymous. Debug builds skip attestation unless you set `-Ppibzu.debugAppCheck=true`. See the [release checks](documentation/release.md) before enabling server enforcement.
 
 For each of creator-portal and admin-portal, copy its .env.example to .env.local, configure Firebase and API access, then run npm ci and npm run dev there. Both use studio-ui. See [media processing](backend/MEDIA.md) before attempting uploads.
 

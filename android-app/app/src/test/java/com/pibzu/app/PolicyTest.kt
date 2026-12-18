@@ -5,6 +5,13 @@ import org.junit.Test
 import java.time.ZonedDateTime
 
 class PolicyTest {
+    @Test fun signedRequestsSeparateParentAndChildHeaders() {
+        val parent = signedHeaders("identity", null, "proof")
+        assertEquals(mapOf("Authorization" to "Bearer identity", "X-Firebase-AppCheck" to "proof"), parent)
+        assertEquals(parent + ("X-Profile-Id" to "child"), signedHeaders("identity", "child", "proof"))
+        assertFalse(signedHeaders("identity", null, null).containsKey("X-Firebase-AppCheck"))
+        assertThrows(IllegalArgumentException::class.java) { signedHeaders("identity", null, " ") }
+    }
     @Test fun guestLimitCountsOnlyDifferentClips() {
         val watched = setOf("moon","oceans","flowers")
         assertTrue(canWatch("moon",watched,3))

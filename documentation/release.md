@@ -34,6 +34,10 @@ keytool -list -v -keystore "$UPLOAD_KEY" -alias pibzu-upload
 ```
 
 3. Register the app with Firebase. Enable Google as the sign-in provider. Match the project, package and web OAuth client. Register SHA-1 and SHA-256 for the relevant test and Play signing certificates in their respective environments. The certificate on a Play-delivered build can differ from the upload certificate. Configure HTTPS `/.well-known/assetlinks.json` with the production **app-signing** SHA-256 fingerprint and package, then [verify App Links](https://developer.android.com/training/app-links/verify-android-applinks). Do not publish development fingerprints on production domains.
+   Register the Android app in Firebase App Check with Play Integrity and link its Play Console project. Use a Play internal test track with a registered signing fingerprint. With `PIBZU_APP_CHECK=1` on an isolated backend, check that a signed-in parent can switch profiles and play protected media. Verify that omitting or altering the App Check token yields HTTP 401 for protected endpoints. Check guest playback separately. Verify all clients before requiring attestation on a shared backend.
+
+   Supply `pibzu.api`, `pibzu.host`, `pibzu.policy`, `pibzu.webClientId`, `pibzu.firebaseAppId`, `pibzu.firebaseApiKey` and `pibzu.firebaseProject` through local Gradle properties. The build checks required values and formats. It cannot confirm domain ownership, Firebase registration or signing. CI uses synthetic values in `android-app/check-release.sh` for compilation only. Never distribute that bundle.
+
 4. Increase `versionCode` for each upload. Set the human-readable version, release API, Firebase values, verified host and policy URL. Check the merged release manifest, permissions and resulting artifact. Reject development endpoints, example domains and debug trust settings. Run the repository checks and build from a clean tagged revision.
 
 ```sh

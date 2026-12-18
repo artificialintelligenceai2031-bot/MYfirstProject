@@ -19,6 +19,13 @@ import java.io.File
 class InterfaceTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun guestRequestsNeedNoFirebase() {
+        kotlinx.coroutines.runBlocking {
+            val repository = Repository(org.robolectric.RuntimeEnvironment.getApplication())
+            org.junit.Assert.assertTrue(repository.headers().isEmpty())
+        }
+    }
+
     @Test fun quizProvidesEncouragementAndAllowsRetryInEnglish() {
         val quiz = Quiz("Where does moonlight come from?", listOf("Earth","The Sun","Mars"), 1, "The Moon reflects sunlight.")
         compose.setContent { PibzuTheme { Surface { QuizCard(quiz) } } }

@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -8,6 +10,33 @@ plugins {
 
 fun setting(name: String, fallback: String = "") =
     providers.gradleProperty("pibzu.$name").orNull ?: fallback
+
+val releaseSettings = listOf("api", "host", "policy", "webClientId", "firebaseAppId",
+    "firebaseApiKey", "firebaseProject").associateWith { setting(it) }
+
+val verifyReleaseConfig = tasks.register("verifyReleaseConfig") {
+    val config = releaseSettings
+    doLast {
+        val missing = config.filterValues { it.isBlank() }.keys
+        require(missing.isEmpty()) { "Missing pibzu.* release properties: $missing" }
+        fun validHost(host: String) = host.contains('.') && !host.endsWith(".invalid", true)
+            && host.split('.').all { it.matches(Regex("[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")) }
+        require(validHost(config.getValue("host"))) { "Invalid pibzu.host" }
+        for (key in listOf("api", "policy")) {
+            val url = URI(config.getValue(key))
+            require(url.scheme == "https" && validHost(url.host.orEmpty()) && url.userInfo == null
+                && url.fragment == null && url.port in -1..65535 && url.port != 0
+                && (key != "api" || url.query == null)) { "Invalid HTTPS URL for pibzu.$key" }
+        }
+        require(config.getValue("firebaseAppId").matches(Regex("1:[0-9]+:android:[a-fA-F0-9]+"))) {
+            "Expected an Android Firebase application ID"
+        }
+        require(config.getValue("webClientId").endsWith(".apps.googleusercontent.com")) {
+            "Expected a Google Web OAuth client ID"
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseConfig) }
 
 android {
     namespace = "com.pibzu.app"
@@ -32,10 +61,12 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            buildConfigField("boolean", "APP_CHECK", setting("debugAppCheck", "false").toBooleanStrict().toString())
             val api = setting("debugApi", setting("api", "http://10.0.2.2:8100/"))
             buildConfigField("String", "API", "\"${api.trimEnd('/')}/\"")
         }
         getByName("release") {
+            buildConfigField("boolean", "APP_CHECK", "true")
             val api = setting("api", "https://api.pibzu.invalid/")
             require(api.startsWith("https://")) { "Release API must use HTTPS" }
             buildConfigField("String", "API", "\"${api.trimEnd('/')}/\"")
@@ -72,6 +103,7 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.google.firebase:firebase-auth:23.2.1")
+    implementation("com.google.firebase:firebase-appcheck-playintegrity:18.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     implementation("com.google.dagger:hilt-android:2.56.2")
     ksp("com.google.dagger:hilt-android-compiler:2.56.2")

@@ -11,6 +11,8 @@ import androidx.work.*
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
@@ -70,6 +72,16 @@ data class Rules(
 }
 data class Comment(val id: String, val text: String)
 typealias HeadersMap = Map<String, String>
+
+internal fun signedHeaders(idToken: String, profileId: String?, appToken: String?): HeadersMap = buildMap {
+    require(idToken.isNotBlank())
+    put("Authorization", "Bearer $idToken")
+    profileId?.let { put("X-Profile-Id", it) }
+    appToken?.let {
+        require(it.isNotBlank())
+        put("X-Firebase-AppCheck", it)
+    }
+}
 interface Service {
     @GET("app-config") suspend fun config(): Config
     @GET("{type}") suspend fun topics(@Path("type") type: String, @Query("offset") offset: Int): Page<Topic>
@@ -92,15 +104,21 @@ class Repository @Inject constructor(@ApplicationContext val context: Context) {
     val api = Retrofit.Builder().baseUrl(BuildConfig.API + "api/v1/")
         .client(OkHttpClient.Builder().followRedirects(false).build())
         .addConverterFactory(GsonConverterFactory.create()).build().create(Service::class.java)
-    val auth: FirebaseAuth? by lazy {
+    private val firebase: FirebaseApp? by lazy {
         if (listOf(BuildConfig.FIREBASEAPIKEY, BuildConfig.FIREBASEPROJECT, BuildConfig.FIREBASEAPPID, BuildConfig.WEBCLIENTID).any { it.isBlank() }) null
         else {
             val app = FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context,
                 FirebaseOptions.Builder().setApplicationId(BuildConfig.FIREBASEAPPID)
                     .setProjectId(BuildConfig.FIREBASEPROJECT).setApiKey(BuildConfig.FIREBASEAPIKEY).build())
-            FirebaseAuth.getInstance(app)
+            if (BuildConfig.APP_CHECK) {
+                FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
+                    PlayIntegrityAppCheckProviderFactory.getInstance()
+                )
+            }
+            app
         }
     }
+    val auth: FirebaseAuth? by lazy { firebase?.let { FirebaseAuth.getInstance(it) } }
     suspend fun signIn(activity: Activity) {
         val firebase = checkNotNull(auth)
         val option = GetSignInWithGoogleOption.Builder(BuildConfig.WEBCLIENTID).build()
@@ -115,9 +133,10 @@ class Repository @Inject constructor(@ApplicationContext val context: Context) {
     suspend fun headers(profile: Profile? = null, parent: Boolean = false): HeadersMap {
         if (profile == null && !parent) return emptyMap()
         val token = checkNotNull(auth?.currentUser?.getIdToken(false)?.await()?.token)
-        val result = mutableMapOf("Authorization" to "Bearer $token")
-        profile?.let { result["X-Profile-Id"] = it.id }
-        return result
+        val appToken = if (BuildConfig.APP_CHECK) {
+            FirebaseAppCheck.getInstance(checkNotNull(firebase)).getAppCheckToken(false).await().token
+        } else null
+        return signedHeaders(token, profile?.id, appToken)
     }
     suspend fun <T> all(fetch: suspend (Int) -> Page<T>): List<T> {
         val result = mutableListOf<T>()
