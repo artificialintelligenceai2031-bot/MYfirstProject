@@ -47,7 +47,12 @@ Live credit data was unavailable. No new paid services were configured.
 - Verified GitHub Actions passed for 1ff5f8a. Added Play Integrity for signed-in Android release requests and optional debug attestation. Guest requests remain anonymous.
 - Release builds check required properties, HTTPS endpoints, link host and ID formats. CI uses separate synthetic settings for the release bundle and keeps synthetic settings out of the debug APK.
 - Local checks passed for nine debug tests, six release tests, debug APK assembly, both negative configuration cases and a synthetic release bundle. Live attestation remains unverified.
-- Next independent task is automated App Check rejection tests for the backend. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
+
+## Backend authentication checks
+
+- The API rejects ambiguous bearer credentials, missing or duplicate required App Check headers, and malformed user claims with HTTP 401. Guest catalog access remains available.
+- Added 13 route tests using simulated Firebase verifier results. The local backend suite passed 34 tests with five emulator-only skips. All 25 API and rules tests passed against the Firestore emulator, including those five.
+- Next independent task is testing service account identity and permissions for scheduled automation. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
 
 ## Resume here
 

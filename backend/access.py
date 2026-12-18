@@ -11,7 +11,7 @@ from fastapi import Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from models import Config
-from storage import Unit, check, document_id, key, now, unit
+from storage import Unit, check, key, now, unit, valid_id
 
 auth_scheme = HTTPBearer(auto_error=False)
 firebase_lock = threading.Lock()
@@ -80,6 +80,7 @@ def identity(request: Request, credentials: HTTPAuthorizationCredentials | None 
     if not credentials:
         check("authorization" not in request.headers, "Bearer token required", 401)
         return Principal()
+    check(len(request.headers.getlist("authorization")) == 1, "One bearer token required", 401)
     token = credentials.credentials
     email = os.getenv("PIBZU_AUTOMATION_EMAIL")
     audience = os.getenv("PIBZU_AUTOMATION_AUDIENCE")
@@ -92,6 +93,12 @@ def identity(request: Request, credentials: HTTPAuthorizationCredentials | None 
             claims = {}
         if claims.get("email") == email and claims.get("email_verified") is True:
             return Principal("service-" + claims["sub"], {"automation"})
+    failure = "Unable to verify Google sign-in or application"
+    proof = None
+    if os.getenv("PIBZU_APP_CHECK") == "1":
+        proofs = request.headers.getlist("X-Firebase-AppCheck")
+        check(len(proofs) == 1 and proofs[0].strip(), failure, 401)
+        proof = proofs[0]
     import firebase_admin
     from firebase_admin import app_check, auth
     try:
@@ -101,15 +108,21 @@ def identity(request: Request, credentials: HTTPAuthorizationCredentials | None 
             except ValueError:
                 firebase_admin.initialize_app()
         claims = auth.verify_id_token(token, check_revoked=True)
-        if os.getenv("PIBZU_APP_CHECK") == "1":
-            app_check.verify_token(request.headers.get("X-Firebase-AppCheck", ""))
+        if proof is not None:
+            app_check.verify_token(proof)
     except Exception:
-        raise HTTPException(401, "Unable to verify Google sign-in or application")
-    check(claims["firebase"]["sign_in_provider"] == "google.com" and claims.get("email_verified"),
-          "Verified Google account required", 401)
-    roles = set(claims.get("roles", [])) & {"admin", "super_admin", "moderator"}
-    return Principal(document_id(claims["uid"]), roles, claims.get("adult_verified") is True,
-                     claims["auth_time"])
+        raise HTTPException(401, failure) from None
+
+    firebase = claims.get("firebase")
+    check(isinstance(firebase, dict) and firebase.get("sign_in_provider") == "google.com"
+          and claims.get("email_verified") is True, "Verified Google account required", 401)
+    uid = claims.get("uid")
+    auth_time = claims.get("auth_time")
+    roles = claims.get("roles", [])
+    check(valid_id(uid) and type(auth_time) is int and 0 <= auth_time <= time.time() + 60
+          and isinstance(roles, list) and all(isinstance(role, str) for role in roles), failure, 401)
+    return Principal(uid, set(roles) & {"admin", "super_admin", "moderator"},
+                     claims.get("adult_verified") is True, auth_time)
 
 
 def database():

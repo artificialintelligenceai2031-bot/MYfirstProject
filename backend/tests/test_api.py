@@ -242,3 +242,85 @@ def test_scheduled_publish_and_automation(client):
     sign_in("service","automation")
     assert client.post("automation/publish-due",json={}).json()["published"] == ["moon"]
     assert client.post("automation/publish-due",json={}).json()["published"] == []
+
+
+@pytest.fixture
+def firebase_verifiers(monkeypatch):
+    """Keep the real HTTP authentication dependency and avoid any live credentials."""
+    from unittest.mock import Mock
+    import firebase_admin
+    from firebase_admin import app_check, auth
+
+    monkeypatch.delenv("PIBZU_AUTOMATION_EMAIL", raising=False)
+    monkeypatch.setenv("PIBZU_APP_CHECK", "1")
+    monkeypatch.setattr(firebase_admin, "get_app", Mock())
+    verify = Mock(return_value={
+        "uid": "test-user", "auth_time": int(time()), "email_verified": True,
+        "firebase": {"sign_in_provider": "google.com"},
+        "roles": ["moderator", "creator", "automation"], "adult_verified": "true",
+    })
+    attest = Mock(return_value={"app_id": "test-app"})
+    monkeypatch.setattr(auth, "verify_id_token", verify)
+    monkeypatch.setattr(app_check, "verify_token", attest)
+    return verify, attest
+
+
+SIGNED = {"Authorization": "Bearer test-id", "X-Firebase-AppCheck": "test-proof"}
+
+
+def test_verified_session_filters_roles(client, firebase_verifiers):
+    verify, attest = firebase_verifiers
+    response = client.get("me", headers=SIGNED)
+    assert response.status_code == 200
+    account = response.json()
+    assert account["uid"] == "test-user" and account["roles"] == ["moderator"]
+    assert account["adult_verified"] is False
+    verify.assert_called_once_with("test-id", check_revoked=True)
+    attest.assert_called_once_with("test-proof")
+
+
+def test_guest_and_ambiguous_credentials(client, firebase_verifiers):
+    verify, attest = firebase_verifiers
+    assert client.get("feed").status_code == 200
+    assert client.get("me").status_code == 401
+    for headers in [
+        {"Authorization": "Basic test"},
+        {"Authorization": "Bearer test-id"},
+        {**SIGNED, "X-Firebase-AppCheck": " "},
+        [*SIGNED.items(), ("X-Firebase-AppCheck", "other")],
+        [*SIGNED.items(), ("Authorization", "Bearer other")],
+    ]:
+        assert client.get("feed", headers=headers).status_code == 401
+    verify.assert_not_called()
+    attest.assert_not_called()
+
+
+@pytest.mark.parametrize("revoked", [True, False])
+def test_verification_failure_prevents_account_creation(client, firebase_verifiers, revoked):
+    verify, attest = firebase_verifiers
+    (verify if revoked else attest).side_effect = ValueError("sensitive verifier detail")
+    response = client.get("me", headers=SIGNED)
+    assert response.status_code == 401 and "sensitive" not in response.text
+    verify.assert_called_once_with("test-id", check_revoked=True)
+    assert attest.call_count == (0 if revoked else 1)
+    with unit() as db:
+        assert db.get("users", "test-user") is None
+
+
+@pytest.mark.parametrize("invalid", [
+    {"firebase": None}, {"firebase": {"sign_in_provider": "password"}},
+    {"email_verified": "false"}, {"uid": "invalid/id"}, {"auth_time": None},
+    {"auth_time": 10**12}, {"roles": "admin"}, {"roles": [{}]},
+])
+def test_invalid_identity_claims(client, firebase_verifiers, invalid):
+    verify, _ = firebase_verifiers
+    verify.return_value.update(invalid)
+    assert client.get("me", headers=SIGNED).status_code == 401
+
+
+def test_local_mode_still_checks_revocation(client, firebase_verifiers, monkeypatch):
+    verify, attest = firebase_verifiers
+    monkeypatch.setenv("PIBZU_APP_CHECK", "0")
+    assert client.get("me", headers={"Authorization": "Bearer test-id"}).status_code == 200
+    verify.assert_called_once_with("test-id", check_revoked=True)
+    attest.assert_not_called()
