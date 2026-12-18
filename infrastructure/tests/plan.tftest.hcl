@@ -7,6 +7,10 @@ variables {
 run "bootstrap" {
   command = plan
   assert {
+    condition     = length(google_service_account.scheduler) == 0 && length(google_cloud_scheduler_job.publish) == 0
+    error_message = "Scheduling must be opt-in."
+  }
+  assert {
     condition     = length(google_cloud_run_v2_service.app) == 0 && length(google_cloud_run_v2_service_iam_member.public_edge) == 0
     error_message = "Bootstrap may not expose a service."
   }
@@ -50,6 +54,10 @@ run "approved_edge" {
     schedule_due           = true
     alert_email            = "operations@example.invalid"
     billing_account        = "000000-000000-000000"
+  }
+  assert {
+    condition     = google_service_account.scheduler[0].account_id != google_service_account.identity["automation"].account_id && google_cloud_scheduler_job.publish[0].http_target[0].oidc_token[0].audience == var.api_url
+    error_message = "Use a dedicated scheduler identity and the canonical API audience."
   }
   assert {
     condition     = !google_compute_backend_service.edge["api"].enable_cdn && google_compute_backend_service.edge["creator"].enable_cdn

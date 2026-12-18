@@ -252,6 +252,7 @@ def firebase_verifiers(monkeypatch):
     from firebase_admin import app_check, auth
 
     monkeypatch.delenv("PIBZU_AUTOMATION_EMAIL", raising=False)
+    monkeypatch.delenv("PIBZU_SCHEDULER_EMAIL", raising=False)
     monkeypatch.setenv("PIBZU_APP_CHECK", "1")
     monkeypatch.setattr(firebase_admin, "get_app", Mock())
     verify = Mock(return_value={
@@ -324,3 +325,77 @@ def test_local_mode_still_checks_revocation(client, firebase_verifiers, monkeypa
     assert client.get("me", headers={"Authorization": "Bearer test-id"}).status_code == 200
     verify.assert_called_once_with("test-id", check_revoked=True)
     attest.assert_not_called()
+
+
+SCHEDULER = "scheduler@example.invalid"
+WORKER = "worker@example.invalid"
+SERVICE_HEADERS = {"Authorization": "Bearer service-token"}
+DUE = "automation/publish-due"
+
+
+@pytest.fixture
+def service_token(monkeypatch, firebase_verifiers):
+    from google.oauth2 import id_token
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("PIBZU_AUTOMATION_EMAIL", WORKER)
+    monkeypatch.setenv("PIBZU_SCHEDULER_EMAIL", SCHEDULER)
+    monkeypatch.setenv("PIBZU_AUTOMATION_AUDIENCE", "https://api.example.invalid")
+    verifier = Mock(return_value={"email": SCHEDULER, "email_verified": True, "sub": "12345"})
+    monkeypatch.setattr(id_token, "verify_oauth2_token", verifier)
+    return verifier
+
+
+def test_scheduler_permissions_and_publication(client, service_token, firebase_verifiers):
+    from unittest.mock import ANY
+
+    client.headers.update(SERVICE_HEADERS)
+    assert client.post(DUE, json={}).status_code == 403
+    service_token.assert_called_once_with("service-token", ANY, audience="https://api.example.invalid")
+    with unit() as db:
+        db.put("app_settings", {"automation_enabled": True, "stop_publishing": True}, "config")
+        row = db.get("videos", "moon")
+        db.put("videos", {**row, "status": "SCHEDULED", "approved_by": "editor",
+                          "scheduled_at": "2025-01-01T00:00:00+00:00"})
+    assert client.post(DUE, json={}).status_code == 409
+    for path in ("me", "profiles", "admin/users", "automation/alerts?kind=safety"):
+        assert client.get(path).status_code == 403
+    job = {"topic": "Moon", "age_group": "6-8", "objective": "Explore", "language": "en", "kind": "science"}
+    assert client.post("automation/jobs", json=job).status_code == 403
+    assert client.post("admin/videos/moon/approve", json={}).status_code == 403
+    assert client.put("admin/settings", json={"stop_publishing": False}).status_code == 403
+    with unit() as db:
+        db.put("app_settings", {"automation_enabled": True, "stop_publishing": False}, "config")
+    assert client.post(DUE, json={}).json()["published"] == ["moon"]
+    assert client.post(DUE, json={}).json()["published"] == []
+    with unit() as db:
+        assert [r["actor"] for r in db.rows("audit_logs", action="video.publish")] == ["service-12345"]
+    service_token.return_value.update(email=WORKER, sub="67890")
+    assert client.post(DUE, json={}).status_code == 403
+    assert client.post("automation/jobs", json=job).json()["owner"] == "service-67890"
+    assert client.post("admin/videos/moon/approve", json={}).status_code == 403
+    for verifier in firebase_verifiers:
+        verifier.assert_not_called()
+
+
+@pytest.mark.parametrize("invalid", [
+    {"email": "other@example.invalid"}, {"email_verified": "true"},
+    {"sub": None}, {"sub": "bad/id"}, {"sub": 12345},
+])
+def test_reject_invalid_service_claims(client, service_token, invalid, firebase_verifiers):
+    service_token.return_value.update(invalid)
+    assert client.post(DUE, json={}, headers=SERVICE_HEADERS).status_code == 401
+    firebase_verifiers[0].assert_not_called()
+
+
+def test_scheduler_configuration_and_firebase_fallback(client, service_token, monkeypatch):
+    monkeypatch.setenv("PIBZU_SCHEDULER_EMAIL", WORKER)
+    service_token.return_value.update(email=WORKER)
+    assert client.post(DUE, json={}, headers=SERVICE_HEADERS).status_code == 403
+    monkeypatch.delenv("PIBZU_SCHEDULER_EMAIL")
+    with unit() as db:
+        db.put("app_settings", {"automation_enabled": True, "stop_publishing": False}, "config")
+    assert client.post(DUE, json={}, headers=SERVICE_HEADERS).status_code == 200
+    service_token.side_effect = ValueError("wrong audience")
+    assert client.post(DUE, json={}, headers=SERVICE_HEADERS).status_code == 401
+    assert client.get("me", headers=SIGNED).json()["uid"] == "test-user"

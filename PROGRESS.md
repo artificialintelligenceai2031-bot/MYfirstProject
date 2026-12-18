@@ -52,7 +52,12 @@ Live credit data was unavailable. No new paid services were configured.
 
 - The API rejects ambiguous bearer credentials, missing or duplicate required App Check headers, and malformed user claims with HTTP 401. Guest catalog access remains available.
 - Added 13 route tests using simulated Firebase verifier results. The local backend suite passed 34 tests with five emulator-only skips. All 25 API and rules tests passed against the Firestore emulator, including those five.
-- Next independent task is testing service account identity and permissions for scheduled automation. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
+
+## Scheduled publication permissions
+
+- GitHub checks passed for 46e9d9c. Added a dedicated scheduler identity when scheduling is enabled. The worker retains the trigger only when the dedicated scheduler is absent. See infrastructure/README.md for the n8n configuration.
+- Passed 41 local backend tests, 32 Firestore emulator tests including the five skipped locally, seven worker tests and eight Terraform mock plans. Google identity responses were simulated. No live cloud changes.
+- Next independent task is testing private media access and emergency removal across playlists and segments. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
 
 ## Resume here
 

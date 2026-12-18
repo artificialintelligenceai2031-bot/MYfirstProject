@@ -84,15 +84,27 @@ def identity(request: Request, credentials: HTTPAuthorizationCredentials | None 
     token = credentials.credentials
     email = os.getenv("PIBZU_AUTOMATION_EMAIL")
     audience = os.getenv("PIBZU_AUTOMATION_AUDIENCE")
-    if email and audience:
+    scheduler = os.getenv("PIBZU_SCHEDULER_EMAIL")
+    if (email or scheduler) and audience:
         from google.auth.transport.requests import Request as GoogleRequest
         from google.oauth2.id_token import verify_oauth2_token
         try:
             claims = verify_oauth2_token(token, GoogleRequest(), audience=audience)
         except Exception:
             claims = {}
-        if claims.get("email") == email and claims.get("email_verified") is True:
-            return Principal("service-" + claims["sub"], {"automation"})
+        if claims:
+            # A verified Google OIDC token must match a configured service identity.
+            subject = claims.get("sub")
+            address = claims.get("email")
+            check(address and address in (email, scheduler) and claims.get("email_verified") is True
+                  and isinstance(subject, str) and subject.isascii() and subject.isdecimal()
+                  and len(subject) <= 64, "Invalid service identity", 401)
+            due = (request.method == "POST" and
+                   request.scope["route"].name == "publish_due")
+            if scheduler:
+                check(scheduler != email, "Service identities must be distinct", 403)
+                check((address == scheduler) == due, "Service action denied", 403)
+            return Principal("service-" + subject, {"automation"})
     failure = "Unable to verify Google sign-in or application"
     proof = None
     if os.getenv("PIBZU_APP_CHECK") == "1":

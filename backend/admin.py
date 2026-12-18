@@ -214,7 +214,7 @@ def alerts(kind: Literal["safety","failure"], user: User, db: DB, page: Paging):
     return page(records, lambda item: {"id":item["id"]})
 
 
-@router.post("/automation/publish-due")
+@router.post("/automation/publish-due", name="publish_due")
 def publish_due(user: User, db: DB):
     automation(user, db)
     check(not settings(db)["stop_publishing"], "Publishing is paused", 409)

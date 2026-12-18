@@ -8,6 +8,7 @@ locals {
     PIBZU_MEDIA_BUCKET        = google_storage_bucket.media.name
     PIBZU_FIRESTORE           = "1"
     PIBZU_AUTOMATION_EMAIL    = google_service_account.identity["automation"].email
+    PIBZU_SCHEDULER_EMAIL     = var.schedule_due ? google_service_account.scheduler[0].email : ""
     PIBZU_AUTOMATION_AUDIENCE = var.api_url
     PIBZU_APP_CHECK           = var.app_check ? "1" : "0"
   }
@@ -73,6 +74,12 @@ resource "google_cloud_run_v2_service_iam_member" "automation" {
 
 # Run IAM and Pibzu each validate tokens. Use a separate bridge for private Run
 # (X-Serverless-Authorization), or the explicitly approved API load balancer.
+resource "google_service_account" "scheduler" {
+  count      = var.schedule_due ? 1 : 0
+  account_id = "pibzu-scheduler"
+  depends_on = [google_project_service.enabled]
+}
+
 resource "google_cloud_scheduler_job" "publish" {
   count     = var.schedule_due ? 1 : 0
   name      = "pibzu-publish-due"
@@ -85,7 +92,7 @@ resource "google_cloud_scheduler_job" "publish" {
     headers     = { "Content-Type" = "application/json" }
     body        = base64encode("{}")
     oidc_token {
-      service_account_email = google_service_account.identity["automation"].email
+      service_account_email = google_service_account.scheduler[0].email
       audience              = var.api_url
     }
   }

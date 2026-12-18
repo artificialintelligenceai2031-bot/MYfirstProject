@@ -72,3 +72,11 @@ On failure suspend publication and scheduled jobs, preserve audit records and re
 - [ ] Upload synthetic media, interrupt and resume it, then verify real scanner results, independent human approval, scheduled publication and immediate removal from feed, manifests and segments.
 - [ ] Validate device playback, time restrictions, access controls and API costs under realistic traffic. Measure usage with and without swiping. Test backup restoration and replay pending deletions.
 - [ ] Obtain documented child safety, legal, content rights, security and owner approvals. Review [release gates](../documentation/release.md) separately. A passing CI run does not grant permission to launch.
+
+## Scheduled publication
+
+Leave `schedule_due` off for private testing. When enabled on an approved API edge, Terraform provisions a dedicated `pibzu-scheduler` account and sets `PIBZU_SCHEDULER_EMAIL` on the API. The scheduler sends a Google OIDC token with the canonical API origin as its audience. Keep its email distinct from `PIBZU_AUTOMATION_EMAIL` and restrict who can mint tokens for either account.
+
+With a dedicated scheduler, disable the n8n publish-due trigger. The API denies that action to the generation worker and limits the scheduler to POST /api/v1/automation/publish-due. Without a configured scheduler the worker retains its existing publishing trigger. Both modes require automation to be enabled, publishing to be unpaused, and an independently approved video whose scheduled time has arrived.
+
+Before enabling periodic calls, test both identities with synthetic videos in isolation. Verify a paused run returns 409, a second successful call publishes no duplicates, and the audit entry identifies the expected service account. Confirm the scheduler cannot create a job or approve a video.
