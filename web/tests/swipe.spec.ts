@@ -23,9 +23,9 @@ test('vertical swipes start the selected clip, preserve mute and respect the gue
   })
   await page.goto('/')
   await expect(page.locator('h1')).toHaveText('Pibu’s Moon Mission')
-  await expect(video).toHaveJSProperty('paused',true)
+  await playing()
   await swipe(260)
-  await expect(video).toHaveJSProperty('paused',true)
+  await playing()
   await swipe(-260)
   await expect(page.locator('h1')).toHaveText('Why Whales Sing')
   await playing()
@@ -46,7 +46,6 @@ test('vertical swipes start the selected clip, preserve mute and respect the gue
 
 test('the same lesson loops without feed navigation buttons',async({page})=>{
   await page.goto('/')
-  await page.getByRole('button',{name:'Play video'}).tap()
   const video=page.locator('video')
   await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(.2)
   await video.evaluate(v=>{v.currentTime=v.duration-.3})
@@ -55,4 +54,20 @@ test('the same lesson loops without feed navigation buttons',async({page})=>{
   await expect(page.getByRole('button',{name:/^(Next|Next Video|Previous video|Back|Watch Again)$/i})).toHaveCount(0)
   await page.getByRole('button',{name:'Pause video'}).tap()
   await expect(video).toHaveJSProperty('paused',true)
+})
+
+test('a shared lesson starts muted when the browser blocks sound',async({page})=>{
+  await page.addInitScript(()=>{
+    const play=HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play=function(){
+      if(!this.muted)return Promise.reject(new DOMException('Sound requires a tap','NotAllowedError'))
+      return play.call(this)
+    }
+  })
+  await page.goto('/?watch=whale')
+  await expect(page.locator('h1')).toHaveText('Why Whales Sing')
+  const video=page.locator('video')
+  await expect.poll(()=>video.evaluate(v=>v.muted&&!v.paused&&v.currentTime>.25)).toBe(true)
+  await page.getByRole('button',{name:'Unmute'}).tap()
+  await expect(video).toHaveJSProperty('muted',false)
 })

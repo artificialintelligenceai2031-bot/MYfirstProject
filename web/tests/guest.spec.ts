@@ -3,7 +3,6 @@ import {test, expect} from '@playwright/test'
 test('five different plays allow replay but gate a sixth, including a shared link',async({page})=>{
   await page.goto('/')
   const video=page.locator('video')
-  await page.getByRole('button',{name:'Play video'}).click()
   async function drag(dy:number){
     await page.mouse.move(165,390)
     await page.mouse.down()

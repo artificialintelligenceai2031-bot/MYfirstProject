@@ -52,7 +52,9 @@ class PolicyTest {
         assertNull(linkId(domain,"https",listOf("parent","moon"),domain))
     }
 
-    @org.junit.Test fun startOnlyOnCompletedSwipe() {
+    @org.junit.Test fun autoplayOnEntryAndSettledSwipeOnly() {
+        assertTrue(shouldStartClip(null, 0))
+        assertTrue(shouldStartClip(null, 3))
         org.junit.Assert.assertFalse(shouldStartClip(0, 0))
         org.junit.Assert.assertTrue(shouldStartClip(0, 1))
         org.junit.Assert.assertTrue(shouldStartClip(1, 0))

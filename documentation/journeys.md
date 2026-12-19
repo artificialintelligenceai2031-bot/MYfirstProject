@@ -4,12 +4,12 @@ These are the intended experiences and acceptance criteria. Verify each against 
 
 ## How a family starts
 
-1. Show Pibu, the wordmark and **Little Videos. Big Wonders.** only during necessary loading. Enter Home with an obvious Play control. On Android, show “Swipe up for the next video or down for the previous one.” once. Repeat the current clip until paused, interrupted or changed. The web player also accepts vertical mouse drags and arrow keys when the play control has focus.
+1. Show Pibu, the wordmark and **Little Videos. Big Wonders.** only during necessary loading. Start the first eligible video on Home automatically. Keep pause and sound controls available. On Android, show “Swipe up for the next video or down for the previous one.” once. Repeat the current clip until paused, interrupted or changed. The web player also accepts vertical mouse drags and arrow keys when the play control has focus.
 2. Play a short portrait video. Leave room for subtitles and controls. Show a short title, category, approved creator and AI animation disclosure. Support pause, replay, sound, captions and a voluntary stop. Keep Report available to guests.
 3. Explore a picture topic, use Search or open Learn. Show only eligible material. A language change affects content. Navigation and errors stay in English. A quiz ends with a kind explanation and an exit. Use no countdown, ranking or pressure.
 4. Count distinct guest videos locally. At the default limit of five, prompt for a parent before the next distinct video. Replaying the same item should not consume another place. Refusing sign-in must not lead to pressure or a payment screen.
 5. Hand the device to a parent. Use Google sign-in, separate verification of age and authority, and an informed permission decision. Stop profile setup on refusal. A parent chooses a nickname, cartoon avatar, age band and optional learning preferences. No full names, photos, school or address fields.
-6. Protect the parent area on entry and return from background. Set daily time, bedtime and time zone. Review topics, languages and blocks. Default optional social features and autoplay to off. Confirm a test restriction by using the selected profile. Save a video, reopen it in Saved and remove it. Previously saved videos must still meet today's restrictions.
+6. Protect the parent area on entry and return from background. Set daily time, bedtime and time zone. Review topics, languages and blocks. Default optional social features to off. Confirm a test restriction by using the selected profile. Save a video, reopen it in Saved and remove it. Previously saved videos must still meet today's restrictions.
 7. End calmly. Offer an adult a route to change permission, remove a profile or delete the account. Recheck identity before sensitive actions. Keep destructive choices visually separate, explain consequences and allow cancellation.
 
 ## Design by age

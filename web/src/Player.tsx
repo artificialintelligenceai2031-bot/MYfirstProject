@@ -2,13 +2,13 @@ import {useEffect,useEffectEvent,useRef,useState} from 'react'
 import {Volume2, VolumeX, Maximize, Captions, Play, Pause, Sparkles, BadgeCheck, LoaderCircle} from 'lucide-react'
 import {allowance,useAsset,headers,mediaPath,type Video,type Profile} from './api'
 export const time=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
-type Props={clip:Video,profile?:Profile,next?:(swipe?:boolean)=>void,back?:(swipe?:boolean)=>void,startAfterSwipe:boolean,muted:boolean,mute:(value:boolean)=>void,block:boolean,seen:()=>void,onBreak:()=>void}
-export function Player({clip,profile,next,back,block,seen,onBreak,startAfterSwipe,muted,mute}:Props){
+type Props={clip:Video,profile?:Profile,next?:()=>void,back?:()=>void,muted:boolean,mute:(value:boolean)=>void,block:boolean,seen:()=>void,onBreak:()=>void}
+export function Player({clip,profile,next,back,block,seen,onBreak,muted,mute}:Props){
  const [playing,play]=useState(false)
  const [waiting,wait]=useState(false)
  const [failed,fail]=useState(false)
  const [cc,setCC]=useState(false)
- const pendingSwipe=useRef(startAfterSwipe)
+ const pendingStart=useRef(true)
  const [elapsed,progress]=useState(0)
  const player=useRef<HTMLVideoElement>(null)
  useEffect(()=>{player.current!.muted=muted},[muted])
@@ -37,29 +37,38 @@ export function Player({clip,profile,next,back,block,seen,onBreak,startAfterSwip
   return ()=>{done=true;ctl?.destroy()}
  },[clip.hls_url,profile,fallback])
  // Start only once, after the new MP4 or HLS source is attached. Browsers
- // may require muted playback when the swipe is not counted as activation.
+ // may require muted playback until the viewer interacts with the page.
  useEffect(()=>{
   const video=player.current!
+  let disposed=false
   function cancel(){
-   pendingSwipe.current=false
+   pendingStart.current=false
    video.pause()
   }
-  function startSwipe(){
-   if(!pendingSwipe.current||block||document.hidden)return
+  function startPlayback(){
+   if(!pendingStart.current||block||document.hidden)return
    if(profile&&!allowance(profile)){cancel();onBreak();return}
    video.play().catch(async error=>{
-    if(!pendingSwipe.current||error.name!=='NotAllowedError'||video.muted)return
+    if(disposed||!pendingStart.current||error.name!=='NotAllowedError'||video.muted)return
     video.muted=true
     mute(true)
     try{await video.play()}catch{wait(false)}
    })
   }
-  if(block||document.hidden)cancel()
-  else if(pendingSwipe.current){
-   if(src||video.currentSrc)startSwipe()
-   else video.addEventListener('loadstart',startSwipe,{once:true})
+  if(block)cancel()
+  else if(pendingStart.current){
+   if(src||video.currentSrc)startPlayback()
+   else video.addEventListener('loadstart',startPlayback,{once:true})
   }
-  return ()=>video.removeEventListener('loadstart',startSwipe)
+  function onVisible(){
+   if(!document.hidden&&(src||video.currentSrc))startPlayback()
+  }
+  document.addEventListener('visibilitychange',onVisible)
+  return ()=>{
+   disposed=true
+   document.removeEventListener('visibilitychange',onVisible)
+   video.removeEventListener('loadstart',startPlayback)
+  }
  },[src,block,profile,fallback])
  useEffect(()=>{
   const video=player.current!
@@ -92,7 +101,7 @@ export function Player({clip,profile,next,back,block,seen,onBreak,startAfterSwip
   }
  },[profile,playing,waiting,block])
  useEffect(()=>{
-  const pause=()=>{if(document.hidden){pendingSwipe.current=false;player.current?.pause()}}
+  const pause=()=>{if(document.hidden){pendingStart.current=false;player.current?.pause()}}
   document.addEventListener('visibilitychange',pause)
   return ()=>document.removeEventListener('visibilitychange',pause)
  },[])
@@ -101,7 +110,7 @@ export function Player({clip,profile,next,back,block,seen,onBreak,startAfterSwip
   if(track)track.mode=cc?'showing':'disabled'
  },[cc,subtitle])
  function toggle(){
-  pendingSwipe.current=false
+  pendingStart.current=false
   const v=player.current!
   if(!v.paused){v.pause();return}
   if(block)return
@@ -113,9 +122,9 @@ export function Player({clip,profile,next,back,block,seen,onBreak,startAfterSwip
  function move(direction:'up'|'down'){
   const select=direction==='up'?next:back
   if(!select||block)return
-  pendingSwipe.current=false
+  pendingStart.current=false
   player.current?.pause()
-  select(true)
+  select()
  }
  return <div className={'player'+(playing?' playing':'')} ref={box} onPointerDown={e=>{
   start.current=e.isPrimary&&e.button===0&&!(e.target instanceof HTMLInputElement)?{x:e.clientX,y:e.clientY}:null
@@ -128,7 +137,7 @@ export function Player({clip,profile,next,back,block,seen,onBreak,startAfterSwip
   if(Math.abs(dy)>65&&Math.abs(dy)>Math.abs(e.clientX-from.x))move(dy<0?'up':'down')
  }}>
  <video loop playsInline preload="none" crossOrigin="anonymous" ref={player} poster={poster} src={src} muted={muted}
- onPlaying={()=>{pendingSwipe.current=false;seen();play(true);wait(false)}} onWaiting={()=>wait(true)} onPause={()=>{play(false);wait(false)}} onError={()=>{fail(true);wait(false)}}
+ onPlaying={()=>{pendingStart.current=false;seen();play(true);wait(false)}} onWaiting={()=>wait(true)} onPause={()=>{play(false);wait(false)}} onError={()=>{fail(true);wait(false)}}
  onTimeUpdate={e=>progress(e.currentTarget.currentTime)}>
  {subtitle&&<track src={subtitle} kind="subtitles" label="Captions" srcLang={clip.language}/>}</video>
  <button className="surface" onKeyDown={e=>{

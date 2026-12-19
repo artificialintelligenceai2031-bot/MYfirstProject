@@ -35,7 +35,6 @@ async function family(page:Page){
  })
  await page.goto('/')
  await selectChild(page,'Pia')
- await page.getByRole('button',{name:'Play video'}).click()
  await expect(page.getByRole('button',{name:'Pause video'})).toBeVisible()
  return children[0].settings
 }
@@ -48,7 +47,7 @@ test('refreshing a block stops playback and discards the old feed',async({page})
  await page.clock.fastForward(15000)
  await expect(page.locator('h1')).toHaveText('Why Whales Sing')
  await expect.poll(()=>old!.evaluate(v=>v.paused)).toBe(true)
- await expect(page.getByRole('button',{name:'Play video'})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Pause video'})).toBeVisible()
 })
 
 test('daily limit stops playback and parent can switch to another profile',async({page})=>{
@@ -60,7 +59,6 @@ test('daily limit stops playback and parent can switch to another profile',async
  await page.getByRole('button',{name:'Continue with Google'}).click()
  await page.getByRole('button',{name:/Sam/}).click()
  await expect(page.locator('video')).toHaveAttribute('src',/^blob:/)
- await page.getByRole('button',{name:'Play video'}).click()
  await expect(page.getByRole('button',{name:'Pause video'})).toBeVisible()
 })
 

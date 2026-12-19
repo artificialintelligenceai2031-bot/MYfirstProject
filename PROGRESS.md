@@ -83,8 +83,10 @@ Live credit data was unavailable. No new paid services were configured.
 
 ## Replay and feed navigation
 
-- Web and Android now loop the current lesson and use vertical swipes for navigation. Removed the feed step buttons and Android automatic advance setting. Initial playback still requires Play. Web also supports mouse dragging and focused play-button arrow keys.
+- Web and Android now loop the current lesson and use vertical swipes for navigation. Removed the feed step buttons and Android automatic advance setting. Initial playback now starts automatically on feed entry. Web also supports mouse dragging and focused play-button arrow keys.
 - All ten browser tests and sixteen Android debug tests passed. Production web preview verified with a loop and swipes in both directions. Android APK built, physical playback remains unverified.
+
+- Default playback verified in the port 3000 preview, including muted startup when sound is blocked. Eleven browser tests and sixteen Android debug tests passed. Android playback still needs a physical device.
 
 ## Resume here
 

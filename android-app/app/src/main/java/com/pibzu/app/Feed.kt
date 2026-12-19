@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.*
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -69,7 +71,7 @@ fun Artwork(vm: Family, video: Video, modifier: Modifier) {
     }
 }
 
-internal fun shouldStartClip(previous: Int, settled: Int) =
+internal fun shouldStartClip(previous: Int?, settled: Int) =
     previous != settled
 
 @Composable
@@ -83,8 +85,8 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
     val pager = rememberPagerState { clips.size }
     val page = pager.settledPage
     val muted = remember { mutableStateOf(false) }
-    var previous by remember { mutableIntStateOf(page) }
-    // Capture intent before the pager composes the newly settled movie.
+    var previous by remember { mutableStateOf<Int?>(null) }
+    // A fresh feed has no previous page. Start on entry and after each settled swipe.
     val automatic = remember(page) { shouldStartClip(previous, page) }
     SideEffect { previous = page }
     val nearEnd = clips.size - page < 4
@@ -176,6 +178,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
     var panel by remember { mutableStateOf("") }
     var request by remember { mutableIntStateOf(if (automatic) 1 else 0) }
     val bookmarked = vm.saved[clip.id] ?: clip.saved
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player?.pause() }
     val clock = remember { PlaybackClock() }
     fun sample(active: Boolean, periodic: Boolean = false) {
@@ -224,7 +227,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
             })
             exo.setMediaItem(item.build())
             exo.prepare()
-            exo.play()
+            lifecycle.withResumed { exo.play() }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed = true; buffering = false }
     }
