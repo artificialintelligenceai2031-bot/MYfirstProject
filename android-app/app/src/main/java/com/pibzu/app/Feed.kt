@@ -165,11 +165,57 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
     }
 }
 
+// Own one player for the settled clip. A pending load must respect panels opened
+// before the player existed, and disposal must complete before a replacement plays.
+@Composable
+internal fun PlaybackSession(
+    clipId: String,
+    request: Int,
+    blocked: Boolean,
+    open: suspend () -> Player?,
+    attach: (Player) -> Unit,
+    detach: () -> Unit,
+    failed: () -> Unit
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val panelOpen by rememberUpdatedState(blocked)
+    var active by remember(clipId, request) { mutableStateOf<Player?>(null) }
+    fun close() {
+        val old = active ?: return
+        active = null
+        detach()
+        old.release()
+    }
+    DisposableEffect(clipId, request) { onDispose { close() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { active?.pause() }
+    LaunchedEffect(blocked) { if (blocked) active?.pause() }
+    LaunchedEffect(clipId, request) {
+        if (request == 0) return@LaunchedEffect
+        try {
+            val player = open() ?: return@LaunchedEffect
+            if (!isActive) {
+                player.release()
+                return@LaunchedEffect
+            }
+            active = player
+            player.repeatMode = Player.REPEAT_MODE_ONE
+            attach(player)
+            player.prepare()
+            lifecycle.withResumed { if (!panelOpen && active === player) player.play() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            close()
+            failed()
+        }
+    }
+}
+
 @Composable
 fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, muteState: MutableState<Boolean>) {
     val ctx = LocalContext.current
     val profile = vm.profile
-    var player by remember { mutableStateOf<ExoPlayer?>(null) }
+    var player by remember { mutableStateOf<Player?>(null) }
     var playing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
@@ -178,31 +224,28 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
     var panel by remember { mutableStateOf("") }
     var request by remember { mutableIntStateOf(if (automatic) 1 else 0) }
     val bookmarked = vm.saved[clip.id] ?: clip.saved
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player?.pause() }
     val clock = remember { PlaybackClock() }
     fun sample(active: Boolean, periodic: Boolean = false) {
         if (profile == null) return
         val elapsed = clock.sample(active, android.os.SystemClock.elapsedRealtime())
         if (elapsed > 0 || periodic) vm.recordPlayback(profile, elapsed)
     }
-    fun releasePlayer() {
-        sample(false)
-        player?.release()
-        player = null
-    }
-    DisposableEffect(Unit) { onDispose { releasePlayer() } }
-    LaunchedEffect(request) {
-        if (request == 0) return@LaunchedEffect
-        buffering = true
-        try {
+    PlaybackSession(clip.id, request, panel.isNotEmpty(),
+        open = {
+            buffering = true
             if (!vm.begin(clip)) {
+                buffering = false
                 if (!vm.breakTime) go("login")
-                return@LaunchedEffect
+                null
+            } else {
+                val source = OkHttpDataSource.Factory(mediaClient(vm.headers()))
+                ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build().apply {
+                    setAudioAttributes(AudioAttributes.DEFAULT,true)
+                    setHandleAudioBecomingNoisy(true)
+                }
             }
-            releasePlayer()
-            val source = OkHttpDataSource.Factory(mediaClient(vm.headers()))
-            val exo = ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build()
+        },
+        attach = { exo ->
             player = exo
             val item = MediaItem.Builder().setUri(clip.hls_url ?: clip.video_url)
             clip.subtitle_url?.let {
@@ -210,9 +253,6 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
                     .setMimeType(MimeTypes.TEXT_VTT).setLanguage(clip.language)
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
             }
-            exo.repeatMode = Player.REPEAT_MODE_ONE
-            exo.setAudioAttributes(AudioAttributes.DEFAULT,true)
-            exo.setHandleAudioBecomingNoisy(true)
             exo.volume = if (muted) 0f else 1f
             exo.addListener(object: Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -220,17 +260,22 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
                     sample(isPlaying)
                     playing = isPlaying
                 }
-                override fun onPlayerError(error: PlaybackException) { failed = true; buffering = false }
+                override fun onPlayerError(error: PlaybackException) {
+                    if (player === exo) { failed = true; buffering = false }
+                }
                 override fun onPlaybackStateChanged(state: Int) {
-                    buffering = state == Player.STATE_BUFFERING
+                    if (player === exo) buffering = state == Player.STATE_BUFFERING
                 }
             })
             exo.setMediaItem(item.build())
-            exo.prepare()
-            lifecycle.withResumed { exo.play() }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { failed = true; buffering = false }
-    }
+        },
+        detach = {
+            sample(false)
+            player = null
+            playing = false
+        },
+        failed = { failed = true; buffering = false }
+    )
     LaunchedEffect(player,vm.subtitles,vm.dataSaver) {
         player?.let {
             val ceiling = if (vm.dataSaver) 480 else vm.config.video_quality

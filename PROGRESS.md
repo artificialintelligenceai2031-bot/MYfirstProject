@@ -79,7 +79,7 @@ Live credit data was unavailable. No new paid services were configured.
 
 - GitHub checks passed for 320faa5. Android now measures elapsed playback with a monotonic clock and stores milliseconds per profile and local day. Pausing, buffering, switching clips and disposing the player close the current interval. Room upgrades existing second totals in place.
 - All 16 debug tests passed, including 240 short plays, pauses, midnight splitting and an upgrade from a version 1 database. Debug assembly and signature verification passed. No attached device or installed emulator was available. Check real ExoPlayer callbacks on a phone before beta. Daily totals remain device-local.
-- Next independent task is testing Android playback with a controllable player in the local test suite, including swipe disposal and profile interruption. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
+- Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
 
 ## Replay and feed navigation
 
@@ -87,6 +87,12 @@ Live credit data was unavailable. No new paid services were configured.
 - All ten browser tests and sixteen Android debug tests passed. Production web preview verified with a loop and swipes in both directions. Android APK built, physical playback remains unverified.
 
 - Default playback verified in the port 3000 preview, including muted startup when sound is blocked. Eleven browser tests and sixteen Android debug tests passed. Android playback still needs a physical device.
+
+## Android playback integration
+
+- GitHub checks passed for b0b27ea. Android discards late players and suppresses playback when a quiz or menu opens during loading.
+- All 19 debug tests passed. Three new Robolectric tests use Media3 players without a media source to verify play and release order on pager swipes, consent withdrawal, late loads and panel interruption. APK assembly and signature verification passed. Hardware decoding and live sign-in remain untested.
+- Next independent task is improving playback recovery on slow networks, including retry behavior when media fails to load.
 
 ## Resume here
 
