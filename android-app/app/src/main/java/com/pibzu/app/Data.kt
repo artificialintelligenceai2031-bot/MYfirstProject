@@ -92,6 +92,7 @@ interface Service {
     @GET("videos/{id}") suspend fun video(@HeaderMap headers: HeadersMap, @Path("id") id: String): Video
     @GET("videos/{id}/comments") suspend fun comments(@HeaderMap headers: HeadersMap, @Path("id") id: String): Page<Comment>
     @GET("me") suspend fun me(@HeaderMap headers: HeadersMap): Parent
+    @GET("profiles/{id}") suspend fun profile(@HeaderMap headers: HeadersMap, @Path("id") id: String): Profile
     @GET("profiles") suspend fun profiles(@HeaderMap headers: HeadersMap, @Query("offset") offset: Int): Page<Profile>
     @POST("profiles") suspend fun create(@HeaderMap headers: HeadersMap, @Body body: Map<String, @JvmSuppressWildcards Any>): Profile
     @POST suspend fun post(@HeaderMap headers: HeadersMap, @Url path: String, @Body body: Map<String, @JvmSuppressWildcards Any>)

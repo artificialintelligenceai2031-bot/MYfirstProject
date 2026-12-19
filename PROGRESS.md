@@ -69,7 +69,12 @@ Live credit data was unavailable. No new paid services were configured.
 - GitHub checks passed for 6f59f97. The web viewer refreshes the selected profile every 15 seconds while visible outside the parent area and on focus. Failed checks or an eight-second timeout stop playback. A changed profile resets the player and feed. GET /profiles/{uid} requires parental consent and ownership.
 - Viewing time includes fractional seconds across clips. Totals remain browser-local. Cross-device limits, live Firebase accounts and physical Android playback require separate validation.
 - Web build and nine Chromium tests passed, including simulated family sessions with local media. The backend passed 42 tests, with five emulator-only skips. The overlapping Firestore run passed 33 including those five.
-- Next independent task is checking Android profile refresh and interruption of active playback when a parent changes restrictions. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
+
+## Android profile controls during playback
+
+- GitHub checks passed for 8cb89ca. Android now verifies the selected child profile on entering a child screen, on resume and 15 seconds after each successful check. Profile changes reset the feed and player. Denied checks and eight-second timeouts close child content until retry or parent intervention.
+- Twelve Android debug tests passed, including simulated consent loss, retry, timeout and lifecycle transitions. Debug APK assembly, APK signature verification and Android resource checks passed. The tests use a stand-in for playing content. Actual ExoPlayer interruption on a phone and Firebase sessions still need staging.
+- Next independent task is counting partial Android playback seconds across quick swipes and pauses. Daily totals remain device-local. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
 
 ## Resume here
 

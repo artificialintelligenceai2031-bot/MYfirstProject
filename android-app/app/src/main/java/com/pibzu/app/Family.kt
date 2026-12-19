@@ -99,6 +99,20 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
     }
     suspend fun headers() = repo.headers(profile)
     suspend fun adult() = repo.headers(parent = true)
+    suspend fun refreshChild(child: Profile) {
+        val generation = changed
+        val latest = api.profile(adult(), child.id)
+        check(latest.id == child.id)
+        val elapsed = today(latest)
+        val rest = latest.settings.restTime() || elapsed >= latest.settings.daily_minutes * 60
+        currentCoroutineContext().ensureActive()
+        if (generation != changed || profile != child) return
+        if (latest != child) {
+            saved = emptyMap()
+            profile = latest
+        }
+        breakTime = rest
+    }
     suspend fun refreshParent() {
         val headers = adult()
         val me = api.me(headers)

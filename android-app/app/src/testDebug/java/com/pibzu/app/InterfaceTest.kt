@@ -19,6 +19,72 @@ import java.io.File
 class InterfaceTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun revokedConsentDisposesPlaybackAndAllowsVerifiedRetry() {
+        var allowed = true
+        var released = false
+        var asked = false
+        compose.setContent {
+            PibzuTheme {
+                VerifiedSession({ asked = true }, { check(allowed) }) {
+                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { released = true } }
+                    androidx.compose.material3.Text("Playing lesson")
+                }
+            }
+        }
+        compose.onNodeWithText("Playing lesson").assertIsDisplayed()
+        compose.runOnIdle { allowed = false }
+        compose.mainClock.advanceTimeBy(15_100)
+        compose.onNodeWithText("Playing lesson").assertDoesNotExist()
+        org.junit.Assert.assertTrue(released)
+        compose.onNodeWithText("Ask a Parent").performClick()
+        compose.runOnIdle {
+            org.junit.Assert.assertTrue(asked)
+            allowed = true
+        }
+        compose.onNodeWithText("Try Again").performClick()
+        compose.onNodeWithText("Playing lesson").assertIsDisplayed()
+    }
+
+    @Test fun resumeChecksAgainBeforeRestoringChildContent() {
+        val owner = object : androidx.lifecycle.LifecycleOwner {
+            override val lifecycle = androidx.lifecycle.LifecycleRegistry.createUnsafe(this)
+        }
+        var checks = 0
+        owner.lifecycle.currentState = androidx.lifecycle.Lifecycle.State.RESUMED
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.lifecycle.compose.LocalLifecycleOwner provides owner
+            ) {
+                PibzuTheme {
+                    VerifiedSession({}, { checks++; check(checks == 1) }) {
+                        androidx.compose.material3.Text("Playing lesson")
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Playing lesson").assertIsDisplayed()
+        compose.runOnIdle { owner.lifecycle.currentState = androidx.lifecycle.Lifecycle.State.STARTED }
+        compose.onNodeWithText("Playing lesson").assertDoesNotExist()
+        compose.runOnIdle { owner.lifecycle.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        compose.onNodeWithText("Try Again").assertIsDisplayed()
+        compose.onNodeWithText("Playing lesson").assertDoesNotExist()
+        org.junit.Assert.assertEquals(2, checks)
+    }
+
+    @Test fun stalledProfileCheckNeverOpensPlayback() {
+        compose.setContent {
+            PibzuTheme {
+                VerifiedSession({}, { kotlinx.coroutines.awaitCancellation() }) {
+                    androidx.compose.material3.Text("Playing lesson")
+                }
+            }
+        }
+        compose.onNodeWithText("Playing lesson").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(8_100)
+        compose.onNodeWithText("Try Again").assertIsDisplayed()
+        compose.onNodeWithText("Playing lesson").assertDoesNotExist()
+    }
+
     @Test fun guestRequestsNeedNoFirebase() {
         kotlinx.coroutines.runBlocking {
             val repository = Repository(org.robolectric.RuntimeEnvironment.getApplication())

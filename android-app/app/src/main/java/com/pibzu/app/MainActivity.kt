@@ -27,6 +27,10 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.compose.*
 import dagger.hilt.android.AndroidEntryPoint
@@ -198,23 +202,13 @@ fun PibzuApp(vm: Family, link: String?) = PibzuTheme(vm.highContrast) {
                         enterTransition = { if (vm.reduceMotion) EnterTransition.None else fadeIn(tween(150)) },
                         exitTransition = { ExitTransition.None }) {
                         composable("home") {
-                            when {
-                                vm.failed -> Landing(stringResource(R.string.offline)) {
-                                    Action("Try Again") { vm.load() }
-                                    TextButton(onClick = { go("login") }) { Text("Ask a Parent") }
-                                }
-                                vm.breakTime -> Landing(stringResource(R.string.break_time)) {
-                                    Action("Ask a Parent") { go("login") }
-                                    TextButton(onClick = { vm.load() }) { Text("Check time") }
-                                }
-                                else -> Feed(vm, requested, go) { requested = null }
-                            }
+                            ChildScreen(vm, go) { Feed(vm, requested, go) { requested = null } }
                         }
-                        composable("explore") { Browse(vm, "explore", open, go) }
-                        composable("search") { Browse(vm, "search", open, go, back) }
-                        composable("learn") { Browse(vm, "learn", open, go) }
-                        composable("saved") { Browse(vm, "saved", open, go) }
-                        composable("profile") { ProfilePage(vm, go) }
+                        composable("explore") { ChildScreen(vm, go) { Browse(vm, "explore", open, go) } }
+                        composable("search") { ChildScreen(vm, go) { Browse(vm, "search", open, go, back) } }
+                        composable("learn") { ChildScreen(vm, go) { Browse(vm, "learn", open, go) } }
+                        composable("saved") { ChildScreen(vm, go) { Browse(vm, "saved", open, go) } }
+                        composable("profile") { ChildScreen(vm, go) { ProfilePage(vm, go) } }
                         composable("login") { Login(vm, { go("home") }) {
                             nav.navigate("parent") { popUpTo("home") }
                             unlocked = true
@@ -229,6 +223,61 @@ fun PibzuApp(vm: Family, link: String?) = PibzuTheme(vm.highContrast) {
                 }
             }
             if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun ChildScreen(vm: Family, go: (String) -> Unit, content: @Composable () -> Unit) {
+    val ask = { go("login") }
+    val child = vm.profile
+    when {
+        vm.failed -> Landing(stringResource(R.string.offline)) {
+            Action("Try Again") { vm.load() }
+            TextButton(onClick = ask) { Text("Ask a Parent") }
+        }
+        child == null -> content()
+        else -> key(vm.changed, child.id) {
+            VerifiedSession(ask, { vm.refreshChild(child) }) {
+                if (vm.breakTime) Landing(stringResource(R.string.break_time)) {
+                    Action("Ask a Parent", click = ask)
+                    TextButton(onClick = { vm.load() }) { Text("Check time") }
+                } else key(child) { content() }
+            }
+        }
+    }
+}
+
+private enum class Access { CHECKING, READY, FAILED }
+
+@Composable
+internal fun VerifiedSession(ask: () -> Unit, verify: suspend () -> Unit, content: @Composable () -> Unit) {
+    // Leaving RESUMED disposes the player. Re-entry requires a fresh owner and consent check.
+    val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    if (state != Lifecycle.State.RESUMED) return
+    val check by rememberUpdatedState(verify)
+    var attempt by remember { mutableIntStateOf(0) }
+    var access by remember(attempt) { mutableStateOf(Access.CHECKING) }
+    LaunchedEffect(attempt) {
+        while (true) {
+            val valid = try {
+                withTimeoutOrNull(8_000) { check(); true } == true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            access = if (valid) Access.READY else Access.FAILED
+            if (!valid) break
+            delay(15_000)
+        }
+    }
+    when (access) {
+        Access.CHECKING -> Landing(stringResource(R.string.loading))
+        Access.READY -> content()
+        Access.FAILED -> Landing("Ask a parent to check your profile.") {
+            Action("Try Again") { attempt++ }
+            TextButton(onClick = ask) { Text("Ask a Parent") }
         }
     }
 }
