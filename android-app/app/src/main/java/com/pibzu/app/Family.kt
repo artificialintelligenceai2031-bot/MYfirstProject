@@ -8,6 +8,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import java.time.Instant
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -29,6 +32,7 @@ fun linkId(host: String?, scheme: String?, path: List<String>, expectedHost: Str
 @HiltViewModel
 class Family @Inject constructor(val repo: Repository) : ViewModel() {
     private val prefs = repo.context.prefs
+    private val totals = Mutex()
     private val usage = (repo.context as Pibzu).usage
     val api = repo.api
     var config by mutableStateOf(Config())
@@ -75,7 +79,7 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
                     profile = profiles.find { it.id == active }
                     // Never silently weaken an active child's controls if the profile is unavailable.
                     check(profile != null)
-                    tick(false)
+                    tick()
                 }
                 ready = true
                 categories = repo.all { api.topics("categories", it) }.filter { it.active }
@@ -143,7 +147,7 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
         profile = child
         saved = emptyMap()
         breakTime = false
-        tick(false)
+        tick()
         changed++
     }
     suspend fun signOut() {
@@ -154,27 +158,49 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
     }
     suspend fun remove(id: String) {
         api.delete(adult(), id)
-        usage.remove(id)
+        totals.withLock { usage.remove(id) }
         if (id == profile?.id) switch(null)
         refreshParent()
     }
     suspend fun removeAll() {
         api.post(adult(), "account/delete", emptyMap())
-        usage.clear()
+        totals.withLock { usage.clear() }
         signOut()
     }
     private fun day(p: Profile) = LocalDate.now(ZoneId.of(p.settings.timezone)).toString()
-    suspend fun today(p: Profile) = usage.seconds(p.id, day(p)) ?: 0
-    suspend fun tick(playing: Boolean) {
-        val p = profile ?: return
-        val date = day(p)
-        val elapsed = (usage.seconds(p.id,date) ?: 0) + if (playing) 1 else 0
-        if (playing) usage.save(Usage(p.id,date,elapsed))
-        if (profile == p) breakTime = p.settings.restTime() || elapsed >= p.settings.daily_minutes * 60
+    suspend fun today(p: Profile) = totals.withLock {
+        ((usage.millis(p.id, day(p)) ?: 0L) / 1000).toInt()
+    }
+
+    // Finish the last partial interval even when a swipe cancels the movie composition.
+    fun recordPlayback(child: Profile, elapsedMs: Long) {
+        val end = Instant.now()
+        viewModelScope.launch {
+            try {
+                tick(child, elapsedMs, end)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (profile == child) failed = true
+            }
+        }
+    }
+
+    private suspend fun tick(child: Profile? = profile, elapsedMs: Long = 0, end: Instant = Instant.now()) {
+        val p = child ?: return
+        val zone = ZoneId.of(p.settings.timezone)
+        totals.withLock {
+            var total = 0L
+            for ((date, delta) in viewingDays(end, zone, elapsedMs)) {
+                total = (usage.millis(p.id, date) ?: 0L) + delta
+                if (delta > 0) usage.save(Usage(p.id, date, total))
+            }
+            if (profile == p) breakTime = p.settings.restTime() || total >= p.settings.daily_minutes * 60_000L
+        }
     }
     suspend fun begin(v: Video): Boolean {
         if (profile != null) {
-            tick(false)
+            tick()
             return !breakTime
         }
         if (!canWatch(v.id, guestSeen, config.guest_limit)) return false

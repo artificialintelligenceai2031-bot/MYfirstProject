@@ -198,7 +198,18 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
     val currentNext by rememberUpdatedState(next)
     val currentHasNext by rememberUpdatedState(hasNext)
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player?.pause() }
-    DisposableEffect(Unit) { onDispose { player?.release() } }
+    val clock = remember { PlaybackClock() }
+    fun sample(active: Boolean, periodic: Boolean = false) {
+        if (profile == null) return
+        val elapsed = clock.sample(active, android.os.SystemClock.elapsedRealtime())
+        if (elapsed > 0 || periodic) vm.recordPlayback(profile, elapsed)
+    }
+    fun releasePlayer() {
+        sample(false)
+        player?.release()
+        player = null
+    }
+    DisposableEffect(Unit) { onDispose { releasePlayer() } }
     LaunchedEffect(request) {
         if (request == 0) return@LaunchedEffect
         buffering = true
@@ -207,7 +218,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
                 if (!vm.breakTime) go("login")
                 return@LaunchedEffect
             }
-            player?.release()
+            releasePlayer()
             val source = OkHttpDataSource.Factory(mediaClient(vm.headers()))
             val exo = ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build()
             player = exo
@@ -221,7 +232,11 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
             exo.setHandleAudioBecomingNoisy(true)
             exo.volume = if (muted) 0f else 1f
             exo.addListener(object: Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (player !== exo) return
+                    sample(isPlaying)
+                    playing = isPlaying
+                }
                 override fun onPlayerError(error: PlaybackException) { failed = true; buffering = false }
                 override fun onPlaybackStateChanged(state: Int) {
                     buffering = state == Player.STATE_BUFFERING
@@ -250,9 +265,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
             delay(1000)
             val p = player ?: break
             position = (p.currentPosition.toFloat()/p.duration.coerceAtLeast(1L)).coerceIn(0f,1f)
-            try { vm.tick(p.isPlaying) }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { p.pause(); failed = true }
+            sample(p.isPlaying, periodic = true)
         }
     }
     val toggle: () -> Unit = {

@@ -151,10 +151,10 @@ class Repository @Inject constructor(@ApplicationContext val context: Context) {
 
 // Local viewing totals have no video IDs or content history. Keep only a short window.
 @Entity(primaryKeys = ["profile","day"])
-data class Usage(val profile: String, val day: String, val seconds: Int)
+data class Usage(val profile: String, val day: String, val millis: Long)
 @Dao interface UsageDao {
-    @androidx.room.Query("SELECT seconds FROM Usage WHERE profile=:id AND day=:day")
-    suspend fun seconds(id: String, day: String): Int?
+    @androidx.room.Query("SELECT millis FROM Usage WHERE profile=:id AND day=:day")
+    suspend fun millis(id: String, day: String): Long?
     @Upsert suspend fun save(usage: Usage)
     @androidx.room.Query("DELETE FROM Usage WHERE day < :before")
     suspend fun purge(before: String)
@@ -163,7 +163,15 @@ data class Usage(val profile: String, val day: String, val seconds: Int)
     @androidx.room.Query("DELETE FROM Usage")
     suspend fun clear()
 }
-@Database(entities = [Usage::class], version = 1, exportSchema = false)
+val usageMigration = object : androidx.room.migration.Migration(1, 2) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE Usage_new (profile TEXT NOT NULL, day TEXT NOT NULL, millis INTEGER NOT NULL, PRIMARY KEY(profile, day))")
+        db.execSQL("INSERT INTO Usage_new SELECT profile, day, seconds * 1000 FROM Usage")
+        db.execSQL("DROP TABLE Usage")
+        db.execSQL("ALTER TABLE Usage_new RENAME TO Usage")
+    }
+}
+@Database(entities = [Usage::class], version = 2, exportSchema = false)
 abstract class LocalDb: RoomDatabase() { abstract fun usage(): UsageDao }
 class PruneWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -173,7 +181,7 @@ class PruneWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 }
 @HiltAndroidApp
 class Pibzu : Application() {
-    val usage by lazy { Room.databaseBuilder(this, LocalDb::class.java, "totals.db").build().usage() }
+    val usage by lazy { Room.databaseBuilder(this, LocalDb::class.java, "totals.db").addMigrations(usageMigration).build().usage() }
     override fun onCreate() {
         super.onCreate()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("remove-old-totals",

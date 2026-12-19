@@ -74,7 +74,12 @@ Live credit data was unavailable. No new paid services were configured.
 
 - GitHub checks passed for 8cb89ca. Android now verifies the selected child profile on entering a child screen, on resume and 15 seconds after each successful check. Profile changes reset the feed and player. Denied checks and eight-second timeouts close child content until retry or parent intervention.
 - Twelve Android debug tests passed, including simulated consent loss, retry, timeout and lifecycle transitions. Debug APK assembly, APK signature verification and Android resource checks passed. The tests use a stand-in for playing content. Actual ExoPlayer interruption on a phone and Firebase sessions still need staging.
-- Next independent task is counting partial Android playback seconds across quick swipes and pauses. Daily totals remain device-local. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
+
+## Android screen-time accuracy
+
+- GitHub checks passed for 320faa5. Android now measures elapsed playback with a monotonic clock and stores milliseconds per profile and local day. Pausing, buffering, switching clips and disposing the player close the current interval. Room upgrades existing second totals in place.
+- All 16 debug tests passed, including 240 short plays, pauses, midnight splitting and an upgrade from a version 1 database. Debug assembly and signature verification passed. No attached device or installed emulator was available. Check real ExoPlayer callbacks on a phone before beta. Daily totals remain device-local.
+- Next independent task is testing Android playback with a controllable player in the local test suite, including swipe disposal and profile interruption. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
 
 ## Resume here
 
