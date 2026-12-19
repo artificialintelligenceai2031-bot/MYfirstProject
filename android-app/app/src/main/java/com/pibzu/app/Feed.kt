@@ -239,7 +239,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
                 null
             } else {
                 val source = OkHttpDataSource.Factory(mediaClient(vm.headers()))
-                ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build().apply {
+                ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(source).setLoadErrorHandlingPolicy(MediaRetry())).build().apply {
                     setAudioAttributes(AudioAttributes.DEFAULT,true)
                     setHandleAudioBecomingNoisy(true)
                 }

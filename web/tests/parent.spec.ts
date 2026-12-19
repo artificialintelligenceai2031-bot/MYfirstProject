@@ -5,10 +5,9 @@ async function selectChild(page:Page,name:string){
  await page.getByRole('button',{name:'Parent area'}).click()
  await page.getByRole('button',{name:'Continue with Google'}).click()
  await page.getByRole('button',{name:new RegExp(name)}).click()
- await expect(page.locator('video')).toHaveAttribute('src',/^blob:/)
 }
 
-async function family(page:Page){
+async function family(page:Page,denyVideo=false){
  const settings={timezone:'UTC',bedtime:'20:00',wake_time:'07:00',daily_minutes:1,blocked_categories:[] as string[],blocked_creators:[] as string[]}
  const children=['Pia','Sam'].map(id=>({id,nickname:id,avatar:'bee',age_group:'6-8',settings:{...settings}}))
  await page.clock.setFixedTime(new Date('2026-01-02T12:00:00Z'))
@@ -26,6 +25,7 @@ async function family(page:Page){
   const headers=route.request().headers()
   const active=children.find(c=>c.id===headers['x-profile-id'])
   delete headers['x-profile-id']
+  if(active&&denyVideo&&path.endsWith('.mp4'))return route.fulfill({status:403})
   if(active&&path.endsWith('/feed')){
    const feed=await (await route.fetch({headers})).json()
    feed.items=feed.items.filter((v:{category:string})=>!active.settings.blocked_categories.includes(v.category))
@@ -35,6 +35,8 @@ async function family(page:Page){
  })
  await page.goto('/')
  await selectChild(page,'Pia')
+ if(denyVideo)return children[0].settings
+ await expect(page.locator('video')).toHaveAttribute('src',/^blob:/)
  await expect(page.getByRole('button',{name:'Pause video'})).toBeVisible()
  return children[0].settings
 }
@@ -75,4 +77,10 @@ test('loss of consent closes playback instead of falling back to guest',async({p
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
  await expect(page.getByText('Ask a parent to check your profile.')).toBeVisible()
  await expect(page.locator('video')).toHaveCount(0)
+})
+
+test('a denied child video offers a manual retry without automatic retries',async({page})=>{
+ await family(page,true)
+ await expect(page.getByRole('button',{name:'Try Again'})).toBeVisible({timeout:2500})
+ await expect(page.locator('video')).toHaveJSProperty('paused',true)
 })

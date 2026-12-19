@@ -1,12 +1,31 @@
 import {useEffect,useEffectEvent,useRef,useState} from 'react'
 import {Volume2, VolumeX, Maximize, Captions, Play, Pause, Sparkles, BadgeCheck, LoaderCircle} from 'lucide-react'
-import {allowance,useAsset,headers,mediaPath,type Video,type Profile} from './api'
+import {allowance,useAsset,headers,mediaPath,type Video,type Profile,type MediaFailure} from './api'
 export const time=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
 type Props={clip:Video,profile?:Profile,next?:()=>void,back?:()=>void,muted:boolean,mute:(value:boolean)=>void,block:boolean,seen:()=>void,onBreak:()=>void}
-export function Player({clip,profile,next,back,block,seen,onBreak,muted,mute}:Props){
+const delays=[1000,3000]
+export function Player(props:Props){
+ const [attempt,setAttempt]=useState(0)
+ const [generation,reload]=useState(0)
+ const resume=useRef(0)
+ function retry(seconds:number,manual=false){
+  resume.current=seconds
+  setAttempt(manual?0:attempt+1)
+  reload(n=>n+1)
+ }
+ return <Playback key={generation} {...props} attempt={attempt} retry={retry} resume={resume.current}/>
+}
+
+type Recovery={attempt:number,retry:(seconds:number,manual?:boolean)=>void,resume:number}
+function Playback({clip,profile,next,back,block,seen,onBreak,muted,mute,attempt,retry,resume}:Props&Recovery){
  const [playing,play]=useState(false)
  const [waiting,wait]=useState(false)
- const [failed,fail]=useState(false)
+ const [failed,fail]=useState<MediaFailure>()
+ const [suspended,suspend]=useState(document.hidden)
+ const [pausedByUser,setPausedByUser]=useState(false)
+ const recovering=!pausedByUser&&failed==='temporary'&&attempt<delays.length&&!block&&!suspended
+ const lastPosition=useRef(resume)
+ const restart=useEffectEvent(()=>retry(lastPosition.current))
  const [cc,setCC]=useState(false)
  const pendingStart=useRef(true)
  const [elapsed,progress]=useState(0)
@@ -15,12 +34,12 @@ export function Player({clip,profile,next,back,block,seen,onBreak,muted,mute}:Pr
  const box=useRef<HTMLDivElement>(null)
  const start=useRef<{x:number,y:number}|null>(null)
  const [fallback,setFallback]=useState(false)
- const src=useAsset(fallback||!clip.hls_url?clip.video_url:undefined,profile)
+ const src=useAsset(fallback||!clip.hls_url?clip.video_url:undefined,profile,fail)
  const poster=useAsset(clip.thumbnail_url,profile)
  const subtitle=useAsset(clip.subtitle_url,profile)
  useEffect(()=>{
   const video=player.current!
-  if(!clip.hls_url||fallback)return
+  if(!clip.hls_url||fallback||failed)return
   let done=false,ctl:import('hls.js').default|undefined
   const url=mediaPath(clip.hls_url)
   Promise.all([import('hls.js'),headers(profile)]).then(([{default:Hls},auth])=>{
@@ -35,7 +54,7 @@ export function Player({clip,profile,next,back,block,seen,onBreak,muted,mute}:Pr
    ctl.attachMedia(video);ctl.loadSource(url)
   }).catch(()=>setFallback(true))
   return ()=>{done=true;ctl?.destroy()}
- },[clip.hls_url,profile,fallback])
+ },[clip.hls_url,profile,fallback,failed])
  // Start only once, after the new MP4 or HLS source is attached. Browsers
  // may require muted playback until the viewer interacts with the page.
  useEffect(()=>{
@@ -55,7 +74,8 @@ export function Player({clip,profile,next,back,block,seen,onBreak,muted,mute}:Pr
     try{await video.play()}catch{wait(false)}
    })
   }
-  if(block)cancel()
+  if(block)setPausedByUser(true)
+  if(block||failed)cancel()
   else if(pendingStart.current){
    if(src||video.currentSrc)startPlayback()
    else video.addEventListener('loadstart',startPlayback,{once:true})
@@ -69,7 +89,7 @@ export function Player({clip,profile,next,back,block,seen,onBreak,muted,mute}:Pr
    document.removeEventListener('visibilitychange',onVisible)
    video.removeEventListener('loadstart',startPlayback)
   }
- },[src,block,profile,fallback])
+ },[src,block,profile,fallback,failed])
  useEffect(()=>{
   const video=player.current!
   return ()=>video.pause()
@@ -101,7 +121,7 @@ export function Player({clip,profile,next,back,block,seen,onBreak,muted,mute}:Pr
   }
  },[profile,playing,waiting,block])
  useEffect(()=>{
-  const pause=()=>{if(document.hidden){pendingStart.current=false;player.current?.pause()}}
+  const pause=()=>{suspend(document.hidden);if(document.hidden){setPausedByUser(true);pendingStart.current=false;player.current?.pause()}}
   document.addEventListener('visibilitychange',pause)
   return ()=>document.removeEventListener('visibilitychange',pause)
  },[])
@@ -109,15 +129,26 @@ export function Player({clip,profile,next,back,block,seen,onBreak,muted,mute}:Pr
   const track=player.current?.textTracks[0]
   if(track)track.mode=cc?'showing':'disabled'
  },[cc,subtitle])
+ useEffect(()=>{
+  if(!recovering)return
+  const timer=setTimeout(restart,delays[attempt])
+  return ()=>clearTimeout(timer)
+ },[recovering,attempt])
+ useEffect(()=>{
+  if(failed||block||suspended||pausedByUser||(!waiting&&(src||playing)))return
+  const timer=setTimeout(()=>fail('temporary'),20000)
+  return ()=>clearTimeout(timer)
+ },[failed,block,suspended,pausedByUser,waiting,src,playing])
  function toggle(){
   pendingStart.current=false
   const v=player.current!
-  if(!v.paused){v.pause();return}
+  if(!v.paused){setPausedByUser(true);v.pause();return}
   if(block)return
   if(profile&&!allowance(profile)){onBreak();return}
   if(!v.currentSrc&&!src&&!clip.hls_url)return
+  setPausedByUser(false)
   wait(true)
-  v.play().catch(e=>{wait(false);if(e.name!=='AbortError')fail(true)})
+  v.play().catch(e=>{wait(false);if(e.name!=='AbortError')fail('temporary')})
  }
  function move(direction:'up'|'down'){
   const select=direction==='up'?next:back
@@ -137,8 +168,16 @@ export function Player({clip,profile,next,back,block,seen,onBreak,muted,mute}:Pr
   if(Math.abs(dy)>65&&Math.abs(dy)>Math.abs(e.clientX-from.x))move(dy<0?'up':'down')
  }}>
  <video loop playsInline preload="none" crossOrigin="anonymous" ref={player} poster={poster} src={src} muted={muted}
- onPlaying={()=>{pendingStart.current=false;seen();play(true);wait(false)}} onWaiting={()=>wait(true)} onPause={()=>{play(false);wait(false)}} onError={()=>{fail(true);wait(false)}}
- onTimeUpdate={e=>progress(e.currentTarget.currentTime)}>
+ onPlaying={()=>{pendingStart.current=false;seen();play(true);wait(false)}} onWaiting={()=>wait(true)} onPause={()=>{play(false);wait(false)}} onError={e=>{
+   if(clip.hls_url&&!fallback){setFallback(true);return}
+   fail(e.currentTarget.error?.code===3?'unavailable':'temporary')
+   wait(false)
+  }}
+ onLoadedMetadata={e=>{
+  const v=e.currentTarget
+  if(resume>0&&resume<v.duration)v.currentTime=resume
+ }}
+ onTimeUpdate={e=>{if(!failed&&e.currentTarget.readyState>0)lastPosition.current=e.currentTarget.currentTime;progress(e.currentTarget.currentTime)}}>
  {subtitle&&<track src={subtitle} kind="subtitles" label="Captions" srcLang={clip.language}/>}</video>
  <button className="surface" onKeyDown={e=>{
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){
@@ -153,7 +192,8 @@ export function Player({clip,profile,next,back,block,seen,onBreak,muted,mute}:Pr
  </div>
  {waiting&&!failed&&<LoaderCircle className="spin" size={44} aria-label="Loading"/>}
  {failed&&<div className="ending">
- <p>This video is taking a break. Let’s watch another one.</p>
+ <p role="status">{recovering?'Reconnecting…':'This video couldn’t load.'}</p>
+ {!recovering&&<button className="primary" onClick={()=>retry(lastPosition.current,true)}>Try Again</button>}
  <button onClick={onBreak}>Take a Break</button></div>}
  <div className="controls">
  {(!playing||!cc)&&!failed&&<div className="meta">

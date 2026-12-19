@@ -55,17 +55,32 @@ export function mediaPath(url:string){
  if(!path.startsWith('/api/v1/media/'))throw Error('Unknown media path')
  return origin+path
 }
-export function useAsset(url?:string,profile?:Profile){
+export type MediaFailure='temporary'|'unavailable'
+export function useAsset(url?:string,profile?:Profile,onFailure?:(reason:MediaFailure)=>void){
  const [asset,setAsset]=useState<{url:string,src:string}>()
  useEffect(()=>{
   if(!profile||!url)return
-  let done=false,src:string|undefined
-  headers(profile).then(h=>fetch(mediaPath(url),{headers:h})).then(r=>{
-   if(!r.ok) throw Error()
-   return r.blob()
-  }).then(data=>{if(!done){src=URL.createObjectURL(data);setAsset({url,src})}}).catch(()=>{})
-  return ()=>{done=true;if(src)URL.revokeObjectURL(src)}
- },[url,profile])
+  const controller=new AbortController()
+  const {signal}=controller
+  let src:string|undefined
+  async function load(){
+   try{
+    const auth=await headers(profile)
+    const response=await fetch(mediaPath(url!),{headers:auth,signal})
+    if(!response.ok){
+     if(!signal.aborted)onFailure?.([408,500,502,503,504].includes(response.status)?'temporary':'unavailable')
+     return
+    }
+    const data=await response.blob()
+    if(!signal.aborted){
+     src=URL.createObjectURL(data)
+     setAsset({url:url!,src})
+    }
+   }catch{if(!signal.aborted)onFailure?.('temporary')}
+  }
+  load()
+  return ()=>{controller.abort();if(src)URL.revokeObjectURL(src)}
+ },[url,profile,onFailure])
  return !url?undefined:!profile?mediaPath(url):asset?.url===url?asset?.src:undefined
 }
 export function allowance(p:Profile,increment=0){

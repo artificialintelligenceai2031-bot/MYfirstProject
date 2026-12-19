@@ -92,7 +92,12 @@ Live credit data was unavailable. No new paid services were configured.
 
 - GitHub checks passed for b0b27ea. Android discards late players and suppresses playback when a quiz or menu opens during loading.
 - All 19 debug tests passed. Three new Robolectric tests use Media3 players without a media source to verify play and release order on pager swipes, consent withdrawal, late loads and panel interruption. APK assembly and signature verification passed. Hardware decoding and live sign-in remain untested.
-- Next independent task is improving playback recovery on slow networks, including retry behavior when media fails to load.
+
+## Playback recovery
+
+- GitHub checks passed for c35696f. Web playback now retries temporary failures after one and three seconds, restores the last known position, and offers manual retry. Profile downloads are cancelled on disposal and explicit access denials skip automatic retries. Native browser media errors may omit HTTP status. Android Media3 retries temporary load errors with the same delays and respects non-retryable errors.
+- The web build, 15 browser tests, Android debug assembly and 21 Android tests passed. Simulated a mid-clip error in the private preview and observed playback resume near six seconds. Physical device and real network testing remain pending.
+- Next independent task is validating playback and caption recovery for adaptive HLS streams under interrupted segment delivery.
 
 ## Resume here
 
