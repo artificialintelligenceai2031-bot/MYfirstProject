@@ -59,6 +59,11 @@ def new_profile(data: Profile, request: Request, user: User, db: DB):
     return profile_view(row)
 
 
+@router.get("/profiles/{uid}")
+def get_profile(uid: str, user: User, db: DB):
+    return profile_view(owned_profile(db, user, uid))
+
+
 @router.put("/profiles/{uid}")
 def update_profile(uid: str, data: Profile, user: User, db: DB):
     row = owned_profile(db, user, uid, write=True)

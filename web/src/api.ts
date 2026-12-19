@@ -42,10 +42,10 @@ export async function headers(profile?:Profile){
  if(profile) values['X-Profile-Id']=profile.id
  return values
 }
-export async function request<T>(path:string, body?:unknown,profile?:Profile,method=body?'POST':'GET'):Promise<T>{
+export async function request<T>(path:string, body?:unknown,profile?:Profile,method=body?'POST':'GET',signal?:AbortSignal):Promise<T>{
  const options=await headers(profile)
  if(body) options['Content-Type']='application/json'
- const res=await fetch(base+path,{method,headers:options,body:body?JSON.stringify(body):undefined})
+ const res=await fetch(base+path,{method,signal,headers:options,body:body?JSON.stringify(body):undefined})
  if(!res.ok)throw new Error(res.status===401?'Ask a parent to sign in again.':res.status===422?'Please check your choices.':'We couldn’t do that. Please try again.')
  return res.json()
 }
@@ -68,13 +68,13 @@ export function useAsset(url?:string,profile?:Profile){
  },[url,profile])
  return !url?undefined:!profile?mediaPath(url):asset?.url===url?asset?.src:undefined
 }
-export function allowance(p:Profile,increment=false){
+export function allowance(p:Profile,increment=0){
  const {timezone,bedtime,wake_time,daily_minutes}=p.settings
  const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:timezone,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date())
  const [day,current]=clock.split(' ')
  const key='minutes:'+p.id
  const [saved,seconds]=localStorage.getItem(key)?.split('/')||[]
- const count=(saved===day?Number(seconds):0)+Number(increment)
+ const count=(saved===day?Number(seconds):0)+increment
  if(increment)localStorage.setItem(key,day+'/'+count)
  const night=bedtime>wake_time?current>=bedtime||current<wake_time:current>=bedtime&&current<wake_time
  return !night && count<daily_minutes*60

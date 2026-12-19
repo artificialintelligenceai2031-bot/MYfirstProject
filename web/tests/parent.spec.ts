@@ -1,0 +1,80 @@
+import {test,expect,type Page} from '@playwright/test'
+
+async function selectChild(page:Page,name:string){
+ await page.getByRole('button',{name:'Profile and settings'}).click()
+ await page.getByRole('button',{name:'Parent area'}).click()
+ await page.getByRole('button',{name:'Continue with Google'}).click()
+ await page.getByRole('button',{name:new RegExp(name)}).click()
+ await expect(page.locator('video')).toHaveAttribute('src',/^blob:/)
+}
+
+async function family(page:Page){
+ const settings={timezone:'UTC',bedtime:'20:00',wake_time:'07:00',daily_minutes:1,blocked_categories:[] as string[],blocked_creators:[] as string[]}
+ const children=['Pia','Sam'].map(id=>({id,nickname:id,avatar:'bee',age_group:'6-8',settings:{...settings}}))
+ await page.clock.setFixedTime(new Date('2026-01-02T12:00:00Z'))
+ // Stub Google sign-in only in this browser. Use the real player and local MP4s.
+ await page.route('**/src/api.ts',route=>route.fulfill({contentType:'text/javascript',body:`
+  export * from '/src/api.ts?original'
+  export const configured=true
+  export async function login(){return {adult_verified:true,consent:true}}
+ `}))
+ await page.route('**/api/v1/**',async route=>{
+  const path=new URL(route.request().url()).pathname
+  if(path.endsWith('/profiles'))return route.fulfill({json:{items:children,total:2}})
+  const child=children.find(c=>path.endsWith('/profiles/'+c.id))
+  if(child)return route.fulfill({json:child})
+  const headers=route.request().headers()
+  const active=children.find(c=>c.id===headers['x-profile-id'])
+  delete headers['x-profile-id']
+  if(active&&path.endsWith('/feed')){
+   const feed=await (await route.fetch({headers})).json()
+   feed.items=feed.items.filter((v:{category:string})=>!active.settings.blocked_categories.includes(v.category))
+   return route.fulfill({json:feed})
+  }
+  return route.continue({headers})
+ })
+ await page.goto('/')
+ await selectChild(page,'Pia')
+ await page.getByRole('button',{name:'Play video'}).click()
+ await expect(page.getByRole('button',{name:'Pause video'})).toBeVisible()
+ return children[0].settings
+}
+
+test('refreshing a block stops playback and discards the old feed',async({page})=>{
+ await page.clock.install()
+ const settings=await family(page)
+ const old=await page.locator('video').elementHandle()
+ settings.blocked_categories=['Space']
+ await page.clock.fastForward(15000)
+ await expect(page.locator('h1')).toHaveText('Why Whales Sing')
+ await expect.poll(()=>old!.evaluate(v=>v.paused)).toBe(true)
+ await expect(page.getByRole('button',{name:'Play video'})).toBeVisible()
+})
+
+test('daily limit stops playback and parent can switch to another profile',async({page})=>{
+ await family(page)
+ await page.evaluate(()=>localStorage.setItem('minutes:Pia','2026-01-02/59.9'))
+ await expect(page.getByRole('dialog',{name:'Break'})).toBeVisible()
+ expect(await page.locator('video').evaluate(v=>v.paused)).toBe(true)
+ await page.getByRole('button',{name:'Parent area'}).click()
+ await page.getByRole('button',{name:'Continue with Google'}).click()
+ await page.getByRole('button',{name:/Sam/}).click()
+ await expect(page.locator('video')).toHaveAttribute('src',/^blob:/)
+ await page.getByRole('button',{name:'Play video'}).click()
+ await expect(page.getByRole('button',{name:'Pause video'})).toBeVisible()
+})
+
+test('bedtime interrupts playback',async({page})=>{
+ await family(page)
+ await page.clock.setFixedTime(new Date('2026-01-02T20:00:00Z'))
+ await expect(page.getByRole('dialog',{name:'Break'})).toBeVisible()
+ expect(await page.locator('video').evaluate(v=>v.paused)).toBe(true)
+})
+
+test('loss of consent closes playback instead of falling back to guest',async({page})=>{
+ await family(page)
+ await page.route('**/api/v1/profiles/Pia',route=>route.fulfill({status:403}))
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await expect(page.getByText('Ask a parent to check your profile.')).toBeVisible()
+ await expect(page.locator('video')).toHaveCount(0)
+})

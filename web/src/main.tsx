@@ -24,7 +24,15 @@ function Tile({clip,profile,action,learn=false}:{clip:Video,profile?:Profile,act
  <div className="caption"><strong>{clip.title}</strong><span>{learn?'Take quiz':clip.category}</span></div><Play className="smallPlay" size={18} fill="currentColor"/></button>
 }
 function App(){
- const [profile,selectProfile]=useState<Profile>()
+ const [session,setSession]=useState<{profile?:Profile,revision:number}>({revision:0})
+ function scope(profile?:Profile){
+  setSession(old=>({profile,revision:old.revision+1}))
+ }
+ // Unmount the old player, its object URLs and outstanding feed actions together.
+ return <Viewer key={session.revision} profile={session.profile} scope={scope}/>
+}
+
+function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  const [conf,setConf]=useState<Config>()
  const [clips,setClips]=useState<Video[]>([])
  const [total,setTotal]=useState(0)
@@ -52,7 +60,40 @@ function App(){
  const little=profile?.age_group==='3-5'
  const limit=conf?.guest_limit??5
  const blocked=(v:Video)=>!profile&&!watchLog.includes(v.id)&&watchLog.length>=limit
- const scope=(p?:Profile)=>{setSwipedTo('');selectProfile(p);setMenu('');setPage('Home');choose(0);load(true);like([]);reload(v=>v+1)}
+ const [unverified,setUnverified]=useState(false)
+ const parentOpen=menu==='Parent'
+ useEffect(()=>{
+  if(!profile||parentOpen)return
+  let done=false
+  let pending:AbortController|undefined
+  async function refresh(){
+   if(done||pending||document.hidden||!profile)return
+   const controller=new AbortController()
+   pending=controller
+   const timeout=setTimeout(()=>{
+    controller.abort()
+    if(!done){pending=undefined;setUnverified(true)}
+   },8000)
+   try{
+    const latest=await request<Profile>('/profiles/'+encodeURIComponent(profile.id),undefined,undefined,'GET',controller.signal)
+    if(done||controller.signal.aborted)return
+    if(latest.id!==profile.id||!latest.settings)throw Error()
+    const fields=Object.keys(profile).concat(Object.keys(profile.settings)).sort()
+    if(JSON.stringify(latest,fields)!==JSON.stringify(profile,fields))scope(latest)
+    else setUnverified(false)
+   }catch{if(!done&&!controller.signal.aborted)setUnverified(true)}
+   finally{clearTimeout(timeout);if(pending===controller)pending=undefined}
+  }
+  refresh()
+  const timer=setInterval(refresh,15000)
+  document.addEventListener('visibilitychange',refresh)
+  window.addEventListener('focus',refresh)
+  return ()=>{
+   done=true;pending?.abort();clearInterval(timer)
+   document.removeEventListener('visibilitychange',refresh)
+   window.removeEventListener('focus',refresh)
+  }
+ },[profile,parentOpen,reset])
  const close=()=>{setMenu('');say('');respond(undefined)}
  const go=(p:string)=>{setSwipedTo('');close();setPage(p);search('');filter('');setLanguage('');window.scrollTo(0,0)}
  function watch(v:Video,swipe=false){
@@ -117,7 +158,7 @@ function App(){
  <button className="searchIcon" aria-label="Search" onClick={()=>go('Search')}><Search strokeWidth={2.5}/></button>
  <button className="avatar" aria-label="Profile and settings" onClick={()=>setMenu('Profile')}><span>{profile?.avatar||<img src="/pibu.svg" alt="Pibu"/>}</span><ChevronDown size={18} strokeWidth={3}/></button>
  </div></div></header>
- {loading||error||!active?<main className="empty"><img src="/pibu.svg" width={130} alt="Pibu"/><h2 role="status">{loading?'Getting something fun ready…':error||'No videos here yet.'}</h2>{!loading&&<button className="primary" onClick={()=>reload(reset+1)}>Try Again</button>}</main>:
+ {unverified||loading||error||!active?<main className="empty"><img src="/pibu.svg" width={130} alt="Pibu"/><h2 role="status">{unverified?'Ask a parent to check your profile.':loading?'Getting something fun ready…':error||'No videos here yet.'}</h2>{!loading&&<button className="primary" onClick={()=>reload(reset+1)}>Try Again</button>}</main>:
  page==='Home'?<main className="home">
  <div className="hero">
  {blocked(active)?<div className="player locked"><img src="/pibu.svg" width="125" alt="Pibu"/><button className="primary" onClick={()=>setMenu('Parent')}>Ask a parent</button></div>:

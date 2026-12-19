@@ -63,7 +63,13 @@ Live credit data was unavailable. No new paid services were configured.
 - GitHub checks passed for 8502d8d. Restricted private creator previews and rejected empty or duplicate profile headers. After an urgent hold only independent reviewers can access processed media. Removal blocks new API requests for every role. Previously buffered bytes cannot be recalled.
 - The generated clip test checks saved URLs for MP4, poster, captions, HLS playlists and segments before publication, after publication, with a parental block, under a safety hold and after removal. It uses a simulated scanner verdict.
 - Passed 42 backend tests and 33 Firestore emulator tests, including the five emulator-only tests skipped in the first run. These suites overlap.
-- Next independent task is testing profile changes and parental controls during active playback on the web viewer. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
+
+## Web profile controls during playback
+
+- GitHub checks passed for 6f59f97. The web viewer refreshes the selected profile every 15 seconds while visible outside the parent area and on focus. Failed checks or an eight-second timeout stop playback. A changed profile resets the player and feed. GET /profiles/{uid} requires parental consent and ownership.
+- Viewing time includes fractional seconds across clips. Totals remain browser-local. Cross-device limits, live Firebase accounts and physical Android playback require separate validation.
+- Web build and nine Chromium tests passed, including simulated family sessions with local media. The backend passed 42 tests, with five emulator-only skips. The overlapping Firestore run passed 33 including those five.
+- Next independent task is checking Android profile refresh and interruption of active playback when a parent changes restrictions. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
 
 ## Resume here
 

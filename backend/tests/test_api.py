@@ -74,16 +74,20 @@ def test_consent_and_parent_access(client):
     payload = {"nickname":"Pibu","age_group":"6-8","avatar":"bee"}
     assert client.post("profiles", json={**payload,"email":"no"}).status_code == 422
     pid = client.post("profiles", json=payload).json()["id"]
+    current = client.get(f"profiles/{pid}").json()
+    assert current["id"] == pid and "owner" not in current
     sign_in("family", age_seconds=400)
     assert client.delete(f"profiles/{pid}").status_code == 401
     assert client.put("parent/settings",json={"profile_id":pid, "comments":True}).status_code == 401
     sign_in("intruder")
     client.post("consents", json={"accepted":True})
     assert client.get("feed",headers={"X-Profile-Id":pid}).status_code == 404
+    assert client.get(f"profiles/{pid}").status_code == 404
     assert client.put(f"profiles/{pid}",json=payload).status_code == 404
     sign_in("family")
     assert client.post("consents", json={"accepted":False}).status_code == 200
     assert client.get("feed",headers={"X-Profile-Id":pid}).status_code == 403
+    assert client.get(f"profiles/{pid}").status_code == 403
     assert client.delete(f"profiles/{pid}").status_code == 200
 
 

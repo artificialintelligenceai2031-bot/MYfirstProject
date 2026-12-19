@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useEffectEvent,useRef,useState} from 'react'
 import {Volume2, VolumeX, Maximize, Captions, Play, Pause, SkipForward, RefreshCw, Sparkles, BadgeCheck, ChevronDown, ChevronUp, LoaderCircle} from 'lucide-react'
 import {allowance,useAsset,headers,mediaPath,type Video,type Profile} from './api'
 export const time=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
@@ -66,15 +66,32 @@ export function Player({clip,profile,next,back,block,seen,onBreak,startAfterSwip
   const video=player.current!
   return ()=>video.pause()
  },[])
+ const takeBreak=useEffectEvent(()=>onBreak())
  useEffect(()=>{
-  if(!profile)return
-  const timer=setInterval(()=>{
-   if(!allowance(profile,!!player.current&&!player.current.paused&&!waiting)){
-     player.current?.pause();onBreak()
+  if(!profile||block)return
+  const video=player.current!
+  let last=playing&&!waiting?performance.now():undefined
+  function account(){
+   const now=performance.now()
+   const seconds=last===undefined?0:(now-last)/1000
+   if(last!==undefined)last=now
+   return allowance(profile!,seconds)
+  }
+  function check(){
+   if(!account()){
+    video.pause()
+    takeBreak()
    }
-  },1000)
-  return ()=>clearInterval(timer)
- },[profile,waiting,onBreak])
+  }
+  check()
+  const timer=setInterval(check,1000)
+  window.addEventListener('storage',check)
+  return ()=>{
+   clearInterval(timer)
+   window.removeEventListener('storage',check)
+   account()
+  }
+ },[profile,playing,waiting,block])
  useEffect(()=>{
   const pause=()=>{if(document.hidden){pendingSwipe.current=false;player.current?.pause()}}
   document.addEventListener('visibilitychange',pause)
