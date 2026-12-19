@@ -1,7 +1,7 @@
 *{box-sizing:border-box}
 body{font:700 16px/1.4 'Nunito Variable',sans-serif;color:#20304a}
 button,input,select{font:inherit;color:inherit;border:none;background:none;min-width:0}
-button,.row,.heading,.by,.topTools,.track,.headerRight,nav,.headerBody,.actions,.hero,.home,.topics,.filters,.step,.tag{display:flex;align-items:center;gap:10px}
+button,.row,.heading,.by,.topTools,.track,.headerRight,nav,.headerBody,.actions,.hero,.home,.topics,.filters,.tag{display:flex;align-items:center;gap:10px}
 button{cursor:pointer;min-height:48px;justify-content:center;padding:0 12px;font-weight:850;border-radius:30px;transition:background .18s,transform .18s}
 button:hover{transform:translateY(-2px);background:#18324d0a}
 button:disabled{cursor:default;opacity:.6}
@@ -23,7 +23,7 @@ nav button:nth-child(2) svg{color:#328eec}nav button:nth-child(3) svg{color:#927
 .player{position:relative;overflow:hidden;height:var(--height);aspect-ratio:9/16;color:white;background:#172349;border-radius:32px;box-shadow:0 15px 35px #2e4b8033;touch-action:pan-x}
 .player video,.surface,.ending{position:absolute;inset:0;width:100%;height:100%}
 .surface,.surface:hover{border-radius:0;transform:none;background:linear-gradient(#05112e50,transparent 20%,transparent 60%,#0c1332e8)}
-.topTools,.controls,.step,.spin{position:absolute}
+.topTools,.controls,.spin{position:absolute}
 .topTools{inset:16px 16px auto;gap:7px}
 .glass,.tag{background:#11153775;backdrop-filter:blur(10px);border-radius:32px}
 .tag{margin-right:auto;padding:7px 15px;font-weight:900;gap:6px}.tag span{font-size:21px}
@@ -35,8 +35,8 @@ nav button:nth-child(2) svg{color:#328eec}nav button:nth-child(3) svg{color:#927
 .track{gap:6px;font-size:13px;font-variant-numeric:tabular-nums}.track button{padding:0;width:38px;flex:none}
 .track input{flex:1;appearance:none;border-radius:10px;height:5px;cursor:pointer}
 .track input::-webkit-slider-thumb{appearance:none;border-radius:50%;width:14px;height:14px;background:white}
-.step{bottom:26%;right:16px;gap:6px}
-.next{background:white;color:#20304a;gap:4px;padding:0 16px}.next:hover{background:#c7fff3}
+
+
 .spin{top:48%;left:45%;animation:rotate 1s linear infinite}@keyframes rotate{to{transform:rotate(360deg)}}
 .ending,.locked,.empty,.actions,.dialogBody,.family,.family form{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
 .ending{background:#10162fbd;padding:25px;z-index:2}
@@ -90,7 +90,7 @@ dialog::backdrop{background:#11244288;backdrop-filter:blur(5px)}
  .actions{position:absolute;right:10px;bottom:27%;gap:6px}
  .actions span{width:48px;height:48px}.actions svg{width:23px;height:23px}
  .actions button{color:white;text-shadow:0 1px 5px #000;font-size:12px;gap:2px}
- .step{bottom:17%;right:10px}.by{font-size:12px}.controls{bottom:0;left:8px;right:8px}
+ .by{font-size:12px}.controls{bottom:0;left:8px;right:8px}
  .meta h1{font-size:21px}.meta{padding-bottom:2px}
  .topTools{top:9px;left:10px;right:10px}
  .hero:has(.ending) .actions{display:none}

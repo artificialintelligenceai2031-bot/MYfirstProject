@@ -252,7 +252,6 @@ fun ProfileEditor(vm: Family, child: Profile?, close: () -> Unit) {
         if (canInteract && vm.config.comments_enabled) Toggle("Safe comments",rules.comments) { rules = rules.copy(comments = it) }
         if (canInteract && vm.config.sharing_enabled && !BuildConfig.LINK_HOST.endsWith(".invalid"))
             Toggle("Share video links",rules.sharing) { rules = rules.copy(sharing = it) }
-        if (ages != "3-5") Toggle("Autoplay next video",rules.autoplay) { rules = rules.copy(autoplay = it) }
         Text("Blocked categories",style = MaterialTheme.typography.titleMedium)
         Chips(vm.categories,{ it.id in rules.blocked_categories },{ it.name }) { rules = rules.copy(blocked_categories = rules.blocked_categories.flip(it.id)) }
         val names = creators.associate { it.creator_id to (it.creator_name ?: it.creator_id) }
@@ -275,7 +274,7 @@ fun ProfileEditor(vm: Family, child: Profile?, close: () -> Unit) {
                 vm.api.put(headers,"parent/settings",mapOf("profile_id" to id,
                     "daily_minutes" to minutes.toInt(), "bedtime" to rules.bedtime, "wake_time" to rules.wake_time,
                     "timezone" to rules.timezone, "comments" to (canInteract && rules.comments), "sharing" to (canInteract && rules.sharing),
-                    "autoplay" to (ages != "3-5" && rules.autoplay),"blocked_categories" to rules.blocked_categories,
+                    "autoplay" to false,"blocked_categories" to rules.blocked_categories,
                     "blocked_creators" to rules.blocked_creators))
                 vm.refreshParent()
                 if (vm.profile?.id == id) vm.switch(vm.profiles.first { it.id == id })

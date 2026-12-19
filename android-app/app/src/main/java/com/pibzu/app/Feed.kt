@@ -69,8 +69,8 @@ fun Artwork(vm: Family, video: Video, modifier: Modifier) {
     }
 }
 
-internal fun shouldStartClip(previous: Int, settled: Int, buttonTarget: Int?) =
-    previous != settled && settled != buttonTarget
+internal fun shouldStartClip(previous: Int, settled: Int) =
+    previous != settled
 
 @Composable
 fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Unit) {
@@ -81,13 +81,11 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
     var error by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     val pager = rememberPagerState { clips.size }
-    val scope = rememberCoroutineScope()
     val page = pager.settledPage
     val muted = remember { mutableStateOf(false) }
     var previous by remember { mutableIntStateOf(page) }
-    var buttonTarget by remember { mutableStateOf<Int?>(null) }
     // Capture intent before the pager composes the newly settled movie.
-    val automatic = remember(page) { shouldStartClip(previous, page, buttonTarget) }
+    val automatic = remember(page) { shouldStartClip(previous, page) }
     SideEffect { previous = page }
     val nearEnd = clips.size - page < 4
     LaunchedEffect(nearEnd,retry,offset) {
@@ -107,17 +105,8 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = true }
     }
-    val move: (Int,Boolean) -> Unit = { delta, play ->
-        buttonTarget = if (play) null else page + delta
-        if (vm.showHint) vm.toggle("hint",true)
-        scope.launch {
-            if (vm.reduceMotion) pager.scrollToPage(page+delta)
-            else pager.animateScrollToPage(page+delta)
-        }
-    }
     LaunchedEffect(page, pager.isScrollInProgress) {
         if (pager.isScrollInProgress) return@LaunchedEffect
-        buttonTarget = null
         if (page > 0 && vm.showHint) vm.toggle("hint",true)
     }
     val active = clips.getOrNull(page)
@@ -143,14 +132,11 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
             VerticalPager(pager, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp),
                 pageSpacing = 16.dp, key = { clips[it].id }) { index ->
                 val clip = clips[index]
-                val hasNext = page < clips.lastIndex
                 Box(Modifier.fillMaxSize().clip(Round).background(Navy)) {
                     if (index == page) {
                         if (vm.profile == null && !canWatch(clip.id, vm.guestSeen, vm.config.guest_limit)) {
                             LaunchedEffect(clip.id) { go("login") }
-                        } else Movie(vm, clip, go, automatic, hasNext, muted) { auto ->
-                            if (hasNext) move(1,auto) else go("explore")
-                        }
+                        } else Movie(vm, clip, go, automatic, muted)
                     } else Artwork(vm,clip,Modifier.fillMaxSize())
                 }
             }
@@ -162,16 +148,12 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
                 }
             }
             Row(Modifier.padding(horizontal = 10.dp,vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { move(-1,false) }, enabled = page > 0) {
-                    Icon(Icons.Rounded.KeyboardArrowUp,"Previous",Modifier.size(30.dp))
-                }
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(active.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull("AI Animation",active.creator_name).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                when {
-                    page < clips.lastIndex -> Action("Next",Icons.Rounded.KeyboardArrowDown) { move(1,false) }
+                if (page == clips.lastIndex) when {
                     error -> Action("Retry") { error = false; retry++ }
                     more -> CircularProgressIndicator()
                     else -> Action("Explore") { go("explore") }
@@ -182,12 +164,11 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
 }
 
 @Composable
-fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, hasNext: Boolean, muteState: MutableState<Boolean>, next: (Boolean) -> Unit) {
+fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, muteState: MutableState<Boolean>) {
     val ctx = LocalContext.current
     val profile = vm.profile
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
-    var ended by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
     var position by remember { mutableFloatStateOf(0f) }
@@ -195,8 +176,6 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
     var panel by remember { mutableStateOf("") }
     var request by remember { mutableIntStateOf(if (automatic) 1 else 0) }
     val bookmarked = vm.saved[clip.id] ?: clip.saved
-    val currentNext by rememberUpdatedState(next)
-    val currentHasNext by rememberUpdatedState(hasNext)
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player?.pause() }
     val clock = remember { PlaybackClock() }
     fun sample(active: Boolean, periodic: Boolean = false) {
@@ -228,6 +207,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
                     .setMimeType(MimeTypes.TEXT_VTT).setLanguage(clip.language)
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
             }
+            exo.repeatMode = Player.REPEAT_MODE_ONE
             exo.setAudioAttributes(AudioAttributes.DEFAULT,true)
             exo.setHandleAudioBecomingNoisy(true)
             exo.volume = if (muted) 0f else 1f
@@ -240,10 +220,6 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
                 override fun onPlayerError(error: PlaybackException) { failed = true; buffering = false }
                 override fun onPlaybackStateChanged(state: Int) {
                     buffering = state == Player.STATE_BUFFERING
-                    if (state == Player.STATE_ENDED) {
-                        ended = true
-                        if (profile != null && !profile.little && profile.settings.autoplay && currentHasNext) currentNext(true)
-                    }
                 }
             })
             exo.setMediaItem(item.build())
@@ -273,7 +249,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
         when {
             exo == null || failed -> { failed = false; request++ }
             playing -> exo.pause()
-            else -> { if (ended) exo.seekTo(0L); ended = false; exo.play() }
+            else -> exo.play()
         }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -283,13 +259,11 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
         } else Artwork(vm,clip,Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().clickable(onClickLabel = if (playing) "Pause" else "Play",onClick = toggle))
         when {
-            failed || ended -> Surface(shape = Round, modifier = Modifier.padding(24.dp)) {
+            failed -> Surface(shape = Round, modifier = Modifier.padding(24.dp)) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                     Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-                    Text(if (failed) stringResource(R.string.unavailable) else clip.title, style = MaterialTheme.typography.titleMedium)
-                    if (!failed && clip.quiz != null) Action("Fun Quiz",Icons.Rounded.School) { panel = "Quiz" }
-                    Action(if (failed) "Try Again" else "Watch Again",Icons.Rounded.Replay,click = toggle)
-                    TextButton(onClick = { next(false) }) { Text(if (hasNext) "Next Video" else "Explore") }
+                    Text(stringResource(R.string.unavailable), style = MaterialTheme.typography.titleMedium)
+                    Action("Try Again",Icons.Rounded.Replay,click = toggle)
                     TextButton(onClick = { (ctx as? android.app.Activity)?.moveTaskToBack(true) }) { Text("Take a Break") }
                 }
             }
@@ -299,7 +273,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
                 Icon(Icons.Rounded.PlayArrow,"Play",Modifier.size(46.dp))
             }
         }
-        if (!ended && !failed) {
+        if (!failed) {
             Row(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 Floating(if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,if (muted) "Unmute" else "Mute") {
                     muted = !muted
@@ -318,6 +292,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, has
                     if (profile == null) go("login")
                     else vm.send(clip,"bookmark",mapOf("saved" to !bookmarked),if (bookmarked) "Removed" else "Saved!")
                 }
+                if (clip.quiz != null) Floating(Icons.Rounded.School,"Fun Quiz") { player?.pause(); panel = "Quiz" }
                 Floating(Icons.Rounded.MoreHoriz,"More") { player?.pause(); panel = "More" }
             }
         }

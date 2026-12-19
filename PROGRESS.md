@@ -81,6 +81,11 @@ Live credit data was unavailable. No new paid services were configured.
 - All 16 debug tests passed, including 240 short plays, pauses, midnight splitting and an upgrade from a version 1 database. Debug assembly and signature verification passed. No attached device or installed emulator was available. Check real ExoPlayer callbacks on a phone before beta. Daily totals remain device-local.
 - Next independent task is testing Android playback with a controllable player in the local test suite, including swipe disposal and profile interruption. Keep public access disabled until all clients pass isolated Firebase tests, including Play-distributed Android builds.
 
+## Replay and feed navigation
+
+- Web and Android now loop the current lesson and use vertical swipes for navigation. Removed the feed step buttons and Android automatic advance setting. Initial playback still requires Play. Web also supports mouse dragging and focused play-button arrow keys.
+- All ten browser tests and sixteen Android debug tests passed. Production web preview verified with a loop and swipes in both directions. Android APK built, physical playback remains unverified.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

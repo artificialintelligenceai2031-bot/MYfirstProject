@@ -3,7 +3,7 @@
     <string name="brand">pibzu</string>
     <string name="tagline">Little Videos. Big Wonders.</string>
     <string name="welcome">Watch. Learn. Imagine.</string>
-    <string name="swipe">Swipe up for the next video.</string>
+    <string name="swipe">Swipe up for the next video or down for the previous one.</string>
     <string name="home">Home</string>
     <string name="watch">Watch</string>
     <string name="explore">Explore</string>

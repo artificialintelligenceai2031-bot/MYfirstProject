@@ -4,7 +4,7 @@ These are the intended experiences and acceptance criteria. Verify each against 
 
 ## How a family starts
 
-1. Show Pibu, the wordmark and **Little Videos. Big Wonders.** only during necessary loading. Enter Home with an obvious Play control. Show “Swipe up for the next video.” once. Keep visible alternatives for Next and Previous.
+1. Show Pibu, the wordmark and **Little Videos. Big Wonders.** only during necessary loading. Enter Home with an obvious Play control. On Android, show “Swipe up for the next video or down for the previous one.” once. Repeat the current clip until paused, interrupted or changed. The web player also accepts vertical mouse drags and arrow keys when the play control has focus.
 2. Play a short portrait video. Leave room for subtitles and controls. Show a short title, category, approved creator and AI animation disclosure. Support pause, replay, sound, captions and a voluntary stop. Keep Report available to guests.
 3. Explore a picture topic, use Search or open Learn. Show only eligible material. A language change affects content. Navigation and errors stay in English. A quiz ends with a kind explanation and an exit. Use no countdown, ranking or pressure.
 4. Count distinct guest videos locally. At the default limit of five, prompt for a parent before the next distinct video. Replaying the same item should not consume another place. Refusing sign-in must not lead to pressure or a payment screen.
@@ -27,13 +27,13 @@ The family may select grade independently of age. Matching a grade does not gran
 
 | Moment | Suggested words | Action |
 | --- | --- | --- |
-| First view | Swipe up for the next video. | Next |
+| First view | Swipe up for the next video or down for the previous one. | Play |
 | Loading | Getting something fun ready… | Allow Back |
 | Search | Find something fun | Search |
 | No matches | Let's try another topic. | Explore |
 | Saved is empty | Your favourite videos will appear here. | Explore Videos |
 | Offline | Oops! You're offline. Let's try again. | Try Again |
-| Video unavailable | This video is taking a break. Let's watch another one. | Next Video |
+| Video unavailable | This video is taking a break. Let's watch another one. | Swipe up or down |
 | Parent handoff | More adventures await! Ask your parent to help you continue. | Continue with Google |
 | Quiz correct | Great Job! | Next |
 | Another try | Nice Try! Let's Learn Together. | Try Again or Skip |

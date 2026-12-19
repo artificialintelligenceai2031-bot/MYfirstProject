@@ -1,11 +1,10 @@
 import {useEffect,useEffectEvent,useRef,useState} from 'react'
-import {Volume2, VolumeX, Maximize, Captions, Play, Pause, SkipForward, RefreshCw, Sparkles, BadgeCheck, ChevronDown, ChevronUp, LoaderCircle} from 'lucide-react'
+import {Volume2, VolumeX, Maximize, Captions, Play, Pause, Sparkles, BadgeCheck, LoaderCircle} from 'lucide-react'
 import {allowance,useAsset,headers,mediaPath,type Video,type Profile} from './api'
 export const time=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
 type Props={clip:Video,profile?:Profile,next?:(swipe?:boolean)=>void,back?:(swipe?:boolean)=>void,startAfterSwipe:boolean,muted:boolean,mute:(value:boolean)=>void,block:boolean,seen:()=>void,onBreak:()=>void}
 export function Player({clip,profile,next,back,block,seen,onBreak,startAfterSwipe,muted,mute}:Props){
  const [playing,play]=useState(false)
- const [end,setEnd]=useState(false)
  const [waiting,wait]=useState(false)
  const [failed,fail]=useState(false)
  const [cc,setCC]=useState(false)
@@ -108,57 +107,62 @@ export function Player({clip,profile,next,back,block,seen,onBreak,startAfterSwip
   if(block)return
   if(profile&&!allowance(profile)){onBreak();return}
   if(!v.currentSrc&&!src&&!clip.hls_url)return
-  wait(true);setEnd(false)
+  wait(true)
   v.play().catch(e=>{wait(false);if(e.name!=='AbortError')fail(true)})
  }
- return <div className={'player'+(playing?' playing':'')} ref={box} onTouchStart={e=>{
-  const t=e.touches[0]
-  start.current=e.touches.length===1&&!(e.target instanceof HTMLInputElement)?{x:t.clientX,y:t.clientY}:null
- }} onTouchCancel={()=>{start.current=null}} onTouchEnd={e=>{
+ function move(direction:'up'|'down'){
+  const select=direction==='up'?next:back
+  if(!select||block)return
+  pendingSwipe.current=false
+  player.current?.pause()
+  select(true)
+ }
+ return <div className={'player'+(playing?' playing':'')} ref={box} onPointerDown={e=>{
+  start.current=e.isPrimary&&e.button===0&&!(e.target instanceof HTMLInputElement)?{x:e.clientX,y:e.clientY}:null
+  if(start.current&&e.pointerType==='mouse'&&e.target instanceof HTMLButtonElement)e.target.setPointerCapture(e.pointerId)
+ }} onPointerCancel={()=>{start.current=null}} onPointerUp={e=>{
   const from=start.current
   start.current=null
-  if(!from||block)return
-  const t=e.changedTouches[0],dy=t.clientY-from.y
-  if(Math.abs(dy)<=65||Math.abs(dy)<=Math.abs(t.clientX-from.x))return
-  const move=dy<0?next:back
-  if(move){
-   pendingSwipe.current=false
-   player.current?.pause()
-   move(true)
-  }
+  if(!from)return
+  const dy=e.clientY-from.y
+  if(Math.abs(dy)>65&&Math.abs(dy)>Math.abs(e.clientX-from.x))move(dy<0?'up':'down')
  }}>
- <video playsInline preload="none" crossOrigin="anonymous" ref={player} poster={poster} src={src} muted={muted}
+ <video loop playsInline preload="none" crossOrigin="anonymous" ref={player} poster={poster} src={src} muted={muted}
  onPlaying={()=>{pendingSwipe.current=false;seen();play(true);wait(false)}} onWaiting={()=>wait(true)} onPause={()=>{play(false);wait(false)}} onError={()=>{fail(true);wait(false)}}
- onTimeUpdate={e=>progress(e.currentTarget.currentTime)}
- onEnded={()=>{setEnd(true);play(false)}}>
+ onTimeUpdate={e=>progress(e.currentTarget.currentTime)}>
  {subtitle&&<track src={subtitle} kind="subtitles" label="Captions" srcLang={clip.language}/>}</video>
- <button className="surface" aria-label={playing?'Pause video':'Play video'} onClick={toggle}/>
+ <button className="surface" onKeyDown={e=>{
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+   e.preventDefault()
+   if(!e.repeat)move(e.key==='ArrowUp'?'up':'down')
+  }
+ }} aria-label={playing?'Pause video':'Play video'} onClick={toggle}/>
  <div className="topTools">
  <span className="tag"><span>{({Space:'🪐',Animals:'🐋',Science:'🌈',Environment:'🌱',Mathematics:'🎈'} as Record<string,string>)[clip.category]||'✨'}</span>{clip.category}</span>
  <button className="glass" aria-label={muted?'Unmute':'Mute'} onClick={()=>mute(!muted)}>{muted?<VolumeX/>:<Volume2/>}</button>
  {subtitle&&<button aria-label="Captions" aria-pressed={cc} className="glass" onClick={()=>setCC(!cc)}><Captions size={27}/></button>}
  </div>
  {waiting&&!failed&&<LoaderCircle className="spin" size={44} aria-label="Loading"/>}
- {(end||failed)&&<div className="ending">
- {failed?<p>This video is taking a break. Let’s watch another one.</p>:<button onClick={toggle}><RefreshCw/>Watch Again</button>}
- {next&&<button className="primary" onClick={()=>next?.()}><SkipForward/>Next Video</button>}
+ {failed&&<div className="ending">
+ <p>This video is taking a break. Let’s watch another one.</p>
  <button onClick={onBreak}>Take a Break</button></div>}
  <div className="controls">
- {(!playing||!cc)&&!end&&!failed&&<div className="meta">
+ {(!playing||!cc)&&!failed&&<div className="meta">
  <div className="by"><img src="/pibu.svg" alt=""/>{clip.creator_name}<BadgeCheck size={17} fill="#21bcdf" stroke="white"/> <span/> <Sparkles size={16} color="#ffd166" fill="#ffd166"/> AI Animation</div>
  <h1>{clip.title}</h1>
  </div>}
  <div className="track">
- <button onClick={toggle} aria-label={playing?'Pause':'Play'}>{playing?<Pause fill="white"/>:<Play fill="white"/>}</button>
+ <button onClick={toggle} onKeyDown={e=>{
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+   e.preventDefault()
+   if(!e.repeat)move(e.key==='ArrowUp'?'up':'down')
+  }
+ }} aria-label={playing?'Pause':'Play'}>{playing?<Pause fill="white"/>:<Play fill="white"/>}</button>
  <span>{time(elapsed)}</span>
- <input aria-label="Playback position" type="range" min={0} max={clip.duration_seconds} step=".05" value={elapsed} style={{background:'linear-gradient(to right,#35e1ce '+elapsed/clip.duration_seconds*100+'%, #ffffff6b 0)'}} onChange={e=>{player.current!.currentTime=Number(e.target.value);progress(Number(e.target.value));setEnd(false)}}/>
+ <input aria-label="Playback position" type="range" min={0} max={clip.duration_seconds} step=".05" value={elapsed} style={{background:'linear-gradient(to right,#35e1ce '+elapsed/clip.duration_seconds*100+'%, #ffffff6b 0)'}} onChange={e=>{player.current!.currentTime=Number(e.target.value);progress(Number(e.target.value))}}/>
  <span>{time(clip.duration_seconds)}</span>
  {document.fullscreenEnabled&&<button aria-label="Full screen" onClick={()=>document.fullscreenElement?document.exitFullscreen():box.current?.requestFullscreen()}><Maximize size={20}/></button>}
  </div>
  </div>
- {!end&&!failed&&<div className="step">
- {back&&<button aria-label="Previous video" className="glass" onClick={()=>back?.()}><ChevronUp/></button>}
- {next&&<button className="next" onClick={()=>next?.()}>Next <ChevronDown size={19} strokeWidth={3}/></button>}
- </div>}
  </div>
 }

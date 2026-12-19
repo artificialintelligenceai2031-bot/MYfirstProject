@@ -52,11 +52,10 @@ class PolicyTest {
         assertNull(linkId(domain,"https",listOf("parent","moon"),domain))
     }
 
-    @org.junit.Test fun startOnlyOnCompletedSwipeOrPermittedAdvance() {
-        org.junit.Assert.assertFalse(shouldStartClip(0, 0, null))
-        org.junit.Assert.assertTrue(shouldStartClip(0, 1, null))
-        org.junit.Assert.assertTrue(shouldStartClip(1, 0, null))
-        org.junit.Assert.assertFalse(shouldStartClip(1, 1, null))
-        org.junit.Assert.assertFalse(shouldStartClip(1, 0, 0))
+    @org.junit.Test fun startOnlyOnCompletedSwipe() {
+        org.junit.Assert.assertFalse(shouldStartClip(0, 0))
+        org.junit.Assert.assertTrue(shouldStartClip(0, 1))
+        org.junit.Assert.assertTrue(shouldStartClip(1, 0))
+        org.junit.Assert.assertFalse(shouldStartClip(1, 1))
     }
 }

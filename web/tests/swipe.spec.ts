@@ -43,3 +43,16 @@ test('vertical swipes start the selected clip, preserve mute and respect the gue
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(video).toHaveJSProperty('paused',true)
 })
+
+test('the same lesson loops without feed navigation buttons',async({page})=>{
+  await page.goto('/')
+  await page.getByRole('button',{name:'Play video'}).tap()
+  const video=page.locator('video')
+  await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(.2)
+  await video.evaluate(v=>{v.currentTime=v.duration-.3})
+  await expect.poll(()=>video.evaluate(v=>v.currentTime<2&&!v.paused)).toBe(true)
+  await expect(page.locator('h1')).toHaveText('Pibu’s Moon Mission')
+  await expect(page.getByRole('button',{name:/^(Next|Next Video|Previous video|Back|Watch Again)$/i})).toHaveCount(0)
+  await page.getByRole('button',{name:'Pause video'}).tap()
+  await expect(video).toHaveJSProperty('paused',true)
+})
