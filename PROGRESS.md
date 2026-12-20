@@ -99,6 +99,13 @@ Live credit data was unavailable. No new paid services were configured.
 - The web build, 15 browser tests, Android debug assembly and 21 Android tests passed. Simulated a mid-clip error in the private preview and observed playback resume near six seconds. Physical device and real network testing remain pending.
 - Next independent task is validating playback and caption recovery for adaptive HLS streams under interrupted segment delivery.
 
+## Adaptive playback and caption recovery on the web
+
+- GitHub Actions passed for 5bdc646. Fixed relative HLS manifest loading and capped automatic quality selection to the player size. MP4 fallback restores the last playback position. Explicit HLS access denials stop automatic fallback.
+- Captions load on demand with a ten-second request timeout and up to two retries after one and three seconds. Video retries retain the caption choice within the current lesson. Leaving the lesson cancels pending caption work.
+- Production web build and all 17 Chromium tests passed. Local FFmpeg fixtures exercised two HLS quality levels, a segment HTTP 503, MP4 fallback and active captions. Separate tests covered a caption HTTP 503 and video restart. Browser tests use simulated failures and stubbed family login.
+- Estimated readiness is 66% complete and 34% remaining. This is a planning estimate. Next, verify Android Media3 quality switching and caption recovery under network loss, then test sustained bandwidth drops and reconnection on physical devices. No paid services were enabled.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

@@ -56,19 +56,28 @@ export function mediaPath(url:string){
  return origin+path
 }
 export type MediaFailure='temporary'|'unavailable'
-export function useAsset(url?:string,profile?:Profile,onFailure?:(reason:MediaFailure)=>void){
+export function useAsset(url?:string,profile?:Profile,onFailure?:(reason:MediaFailure)=>void,caption=false){
  const [asset,setAsset]=useState<{url:string,src:string}>()
  useEffect(()=>{
-  if(!profile||!url)return
+  if((!profile&&!caption)||!url){setAsset(undefined);return}
   const controller=new AbortController()
   const {signal}=controller
   let src:string|undefined
-  async function load(){
+  let timer:ReturnType<typeof setTimeout>
+  const delays=caption?[1000,3000]:[]
+  function failed(reason:MediaFailure,attempt:number){
+   if(signal.aborted)return
+   if(reason==='temporary'&&attempt<delays.length){
+    timer=setTimeout(()=>load(attempt+1),delays[attempt])
+   }else onFailure?.(reason)
+  }
+  async function load(attempt=0){
    try{
-    const auth=await headers(profile)
-    const response=await fetch(mediaPath(url!),{headers:auth,signal})
+    const auth=profile?await headers(profile):{}
+    const response=await fetch(mediaPath(url!),{headers:auth,
+     signal:caption?AbortSignal.any([signal,AbortSignal.timeout(10000)]):signal})
     if(!response.ok){
-     if(!signal.aborted)onFailure?.([408,500,502,503,504].includes(response.status)?'temporary':'unavailable')
+     failed([408,500,502,503,504].includes(response.status)?'temporary':'unavailable',attempt)
      return
     }
     const data=await response.blob()
@@ -76,12 +85,12 @@ export function useAsset(url?:string,profile?:Profile,onFailure?:(reason:MediaFa
      src=URL.createObjectURL(data)
      setAsset({url:url!,src})
     }
-   }catch{if(!signal.aborted)onFailure?.('temporary')}
+   }catch{failed('temporary',attempt)}
   }
   load()
-  return ()=>{controller.abort();if(src)URL.revokeObjectURL(src)}
- },[url,profile,onFailure])
- return !url?undefined:!profile?mediaPath(url):asset?.url===url?asset?.src:undefined
+  return ()=>{clearTimeout(timer);controller.abort();if(src)URL.revokeObjectURL(src)}
+ },[url,profile,onFailure,caption])
+ return !url?undefined:!profile&&!caption?mediaPath(url):asset?.url===url?asset?.src:undefined
 }
 export function allowance(p:Profile,increment=0){
  const {timezone,bedtime,wake_time,daily_minutes}=p.settings

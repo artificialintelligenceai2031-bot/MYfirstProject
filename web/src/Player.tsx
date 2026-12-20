@@ -1,10 +1,11 @@
-import {useEffect,useEffectEvent,useRef,useState} from 'react'
+import {useCallback,useEffect,useEffectEvent,useRef,useState} from 'react'
 import {Volume2, VolumeX, Maximize, Captions, Play, Pause, Sparkles, BadgeCheck, LoaderCircle} from 'lucide-react'
 import {allowance,useAsset,headers,mediaPath,type Video,type Profile,type MediaFailure} from './api'
 export const time=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
 type Props={clip:Video,profile?:Profile,next?:()=>void,back?:()=>void,muted:boolean,mute:(value:boolean)=>void,block:boolean,seen:()=>void,onBreak:()=>void}
 const delays=[1000,3000]
 export function Player(props:Props){
+ const [cc,setCC]=useState(false)
  const [attempt,setAttempt]=useState(0)
  const [generation,reload]=useState(0)
  const resume=useRef(0)
@@ -13,11 +14,11 @@ export function Player(props:Props){
   setAttempt(manual?0:attempt+1)
   reload(n=>n+1)
  }
- return <Playback key={generation} {...props} attempt={attempt} retry={retry} resume={resume.current}/>
+ return <Playback cc={cc} setCC={setCC} key={generation} {...props} attempt={attempt} retry={retry} resume={resume.current}/>
 }
 
-type Recovery={attempt:number,retry:(seconds:number,manual?:boolean)=>void,resume:number}
-function Playback({clip,profile,next,back,block,seen,onBreak,muted,mute,attempt,retry,resume}:Props&Recovery){
+type Recovery={cc:boolean,setCC:(value:boolean)=>void,attempt:number,retry:(seconds:number,manual?:boolean)=>void,resume:number}
+function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute,attempt,retry,resume}:Props&Recovery){
  const [playing,play]=useState(false)
  const [waiting,wait]=useState(false)
  const [failed,fail]=useState<MediaFailure>()
@@ -26,7 +27,6 @@ function Playback({clip,profile,next,back,block,seen,onBreak,muted,mute,attempt,
  const recovering=!pausedByUser&&failed==='temporary'&&attempt<delays.length&&!block&&!suspended
  const lastPosition=useRef(resume)
  const restart=useEffectEvent(()=>retry(lastPosition.current))
- const [cc,setCC]=useState(false)
  const pendingStart=useRef(true)
  const [elapsed,progress]=useState(0)
  const player=useRef<HTMLVideoElement>(null)
@@ -36,25 +36,35 @@ function Playback({clip,profile,next,back,block,seen,onBreak,muted,mute,attempt,
  const [fallback,setFallback]=useState(false)
  const src=useAsset(fallback||!clip.hls_url?clip.video_url:undefined,profile,fail)
  const poster=useAsset(clip.thumbnail_url,profile)
- const subtitle=useAsset(clip.subtitle_url,profile)
+ const disableCaptions=useCallback(()=>setCC(false),[setCC])
+ const subtitle=useAsset(cc?clip.subtitle_url:undefined,profile,disableCaptions,true)
+ const seekTo=useRef(resume)
+ function fallbackToMp4(){
+  seekTo.current=lastPosition.current
+  pendingStart.current=!pausedByUser&&!block&&!document.hidden
+  setFallback(true)
+ }
+ const switchToMp4=useEffectEvent(fallbackToMp4)
  useEffect(()=>{
   const video=player.current!
   if(!clip.hls_url||fallback||failed)return
   let done=false,ctl:import('hls.js').default|undefined
-  const url=mediaPath(clip.hls_url)
+  const url=new URL(mediaPath(clip.hls_url),location.href).href
   Promise.all([import('hls.js'),headers(profile)]).then(([{default:Hls},auth])=>{
    if(done)return
    if(!Hls.isSupported()){setFallback(true);return}
-   ctl=new Hls({xhrSetup:(xhr,asset)=>{
+   ctl=new Hls({capLevelToPlayerSize:true,startPosition:resume||-1,xhrSetup:(xhr,asset)=>{
     const allowed=new URL(url,location.href)
     if(new URL(asset).origin!==allowed.origin || !new URL(asset).pathname.startsWith(allowed.pathname.slice(0,-10)))throw Error()
     for(const [k,v] of Object.entries(auth))xhr.setRequestHeader(k,v)
    }})
-   ctl.on(Hls.Events.ERROR,(_,e)=>{if(e.fatal)setFallback(true)})
+   ctl.on(Hls.Events.ERROR,(_,e)=>{if(done||!e.fatal)return
+    if([401,403,404,410].includes(e.response?.code??0))fail('unavailable')
+    else switchToMp4()})
    ctl.attachMedia(video);ctl.loadSource(url)
-  }).catch(()=>setFallback(true))
+  }).catch(()=>{if(!done)switchToMp4()})
   return ()=>{done=true;ctl?.destroy()}
- },[clip.hls_url,profile,fallback,failed])
+ },[clip.hls_url,profile,fallback,failed,resume])
  // Start only once, after the new MP4 or HLS source is attached. Browsers
  // may require muted playback until the viewer interacts with the page.
  useEffect(()=>{
@@ -169,16 +179,16 @@ function Playback({clip,profile,next,back,block,seen,onBreak,muted,mute,attempt,
  }}>
  <video loop playsInline preload="none" crossOrigin="anonymous" ref={player} poster={poster} src={src} muted={muted}
  onPlaying={()=>{pendingStart.current=false;seen();play(true);wait(false)}} onWaiting={()=>wait(true)} onPause={()=>{play(false);wait(false)}} onError={e=>{
-   if(clip.hls_url&&!fallback){setFallback(true);return}
+   if(clip.hls_url&&!fallback){fallbackToMp4();return}
    fail(e.currentTarget.error?.code===3?'unavailable':'temporary')
    wait(false)
   }}
  onLoadedMetadata={e=>{
   const v=e.currentTarget
-  if(resume>0&&resume<v.duration)v.currentTime=resume
+  if(src&&seekTo.current>0&&seekTo.current<v.duration)v.currentTime=seekTo.current
  }}
  onTimeUpdate={e=>{if(!failed&&e.currentTarget.readyState>0)lastPosition.current=e.currentTarget.currentTime;progress(e.currentTarget.currentTime)}}>
- {subtitle&&<track src={subtitle} kind="subtitles" label="Captions" srcLang={clip.language}/>}</video>
+ {subtitle&&<track onError={disableCaptions} src={subtitle} kind="subtitles" label="Captions" srcLang={clip.language}/>}</video>
  <button className="surface" onKeyDown={e=>{
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){
    e.preventDefault()
@@ -188,7 +198,7 @@ function Playback({clip,profile,next,back,block,seen,onBreak,muted,mute,attempt,
  <div className="topTools">
  <span className="tag"><span>{({Space:'🪐',Animals:'🐋',Science:'🌈',Environment:'🌱',Mathematics:'🎈'} as Record<string,string>)[clip.category]||'✨'}</span>{clip.category}</span>
  <button className="glass" aria-label={muted?'Unmute':'Mute'} onClick={()=>mute(!muted)}>{muted?<VolumeX/>:<Volume2/>}</button>
- {subtitle&&<button aria-label="Captions" aria-pressed={cc} className="glass" onClick={()=>setCC(!cc)}><Captions size={27}/></button>}
+ {clip.subtitle_url&&<button aria-label="Captions" aria-pressed={cc} className="glass" onClick={()=>setCC(!cc)}><Captions size={27}/></button>}
  </div>
  {waiting&&!failed&&<LoaderCircle className="spin" size={44} aria-label="Loading"/>}
  {failed&&<div className="ending">

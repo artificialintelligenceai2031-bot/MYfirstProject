@@ -36,3 +36,23 @@ test('leaving a failed clip cancels the pending retry',async({page})=>{
  await expect.poll(()=>page.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(1.2)
  expect(attempts).toBe(1)
 })
+
+test('captions recover independently and stay selected across a video retry',async({page})=>{
+ let requests=0
+ await page.route('**/moon.vtt',route=>++requests===1?route.fulfill({status:503}):route.continue())
+ await page.goto('/')
+ const video=page.locator('video')
+ const captions=page.getByRole('button',{name:'Captions'})
+ await captions.click()
+ const showing=()=>video.evaluate(v=>v.textTracks[0]?.mode==='showing'&&!!v.textTracks[0].activeCues?.length)
+ await expect.poll(showing).toBe(true)
+ expect(requests).toBe(2)
+ await video.evaluate(v=>{v.currentTime=6})
+ await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(6.2)
+ await video.dispatchEvent('error')
+ await expect(page.getByText('Reconnecting…')).toBeVisible()
+ await expect.poll(()=>requests).toBe(3)
+ await expect.poll(showing).toBe(true)
+ await expect(captions).toHaveAttribute('aria-pressed','true')
+ await expect.poll(()=>video.evaluate(v=>!v.paused&&v.currentTime>6)).toBe(true)
+})
