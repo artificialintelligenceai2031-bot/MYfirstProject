@@ -119,6 +119,12 @@ Live credit data was unavailable. No new paid services were configured.
 - Built locally and verified APK signature, separate package ID, absence of internet permission and all 15 bundled media files against the originals. The regular debug and release builds keep their server-backed behavior. CI uploads the demo separately for seven days.
 - Readiness remains an estimated 67% complete and 33% remaining. Test installation, offline playback, caption timing, both swipe directions and quiz interruption on a real phone. Streaming interruptions still require a connected test build.
 
+## Web playback after access changes
+
+- GitHub Actions passed for 02ffc6a. Reproduced a denied HLS segment failing to stop promptly on a two-quality stream. The player now pauses and stops automatic quality changes, MP4 fallback and pending caption retries on HTTP 401, 403, 404 or 410, even when HLS treats the failure as recoverable. An explicit retry starts a fresh request.
+- Avoided redundant caption downloads from immediately discarded player mounts. The web production build and all 21 local Chromium tests passed, including temporary network recovery, four access and removal cases, parental restrictions, swipe navigation and replay. Added the browser suite to the existing GitHub web job.
+- Planning estimate remains 67% complete and 33% remaining. These checks use simulated HTTP responses. Physical Android verification and real end-to-end moderation and consent testing are still pending. No paid services were activated.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

@@ -87,7 +87,8 @@ export function useAsset(url?:string,profile?:Profile,onFailure?:(reason:MediaFa
     }
    }catch{failed('temporary',attempt)}
   }
-  load()
+  // Skip requests for effects disposed during the same render cycle.
+  queueMicrotask(()=>{if(!signal.aborted)load()})
   return ()=>{clearTimeout(timer);controller.abort();if(src)URL.revokeObjectURL(src)}
  },[url,profile,onFailure,caption])
  return !url?undefined:!profile&&!caption?mediaPath(url):asset?.url===url?asset?.src:undefined

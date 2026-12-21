@@ -49,7 +49,7 @@ test('captions recover independently and stay selected across a video retry',asy
  expect(requests).toBe(2)
  await video.evaluate(v=>{v.currentTime=6})
  await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(6.2)
- await video.dispatchEvent('error')
+ await video.dispatchEvent('error',{bubbles:false})
  await expect(page.getByText('Reconnecting…')).toBeVisible()
  await expect.poll(()=>requests).toBe(3)
  await expect.poll(showing).toBe(true)

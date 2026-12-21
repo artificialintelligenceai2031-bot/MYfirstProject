@@ -37,9 +37,11 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
  const src=useAsset(fallback||!clip.hls_url?clip.video_url:undefined,profile,fail)
  const poster=useAsset(clip.thumbnail_url,profile)
  const disableCaptions=useCallback(()=>setCC(false),[setCC])
- const subtitle=useAsset(cc?clip.subtitle_url:undefined,profile,disableCaptions,true)
+ const subtitle=useAsset(cc&&!failed?clip.subtitle_url:undefined,profile,disableCaptions,true)
+ const denied=useRef(false)
  const seekTo=useRef(resume)
  function fallbackToMp4(){
+  if(denied.current)return
   seekTo.current=lastPosition.current
   pendingStart.current=!pausedByUser&&!block&&!document.hidden
   setFallback(true)
@@ -53,14 +55,25 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
   Promise.all([import('hls.js'),headers(profile)]).then(([{default:Hls},auth])=>{
    if(done)return
    if(!Hls.isSupported()){setFallback(true);return}
+   const directory=new URL(".",url)
    ctl=new Hls({capLevelToPlayerSize:true,startPosition:resume||-1,xhrSetup:(xhr,asset)=>{
-    const allowed=new URL(url,location.href)
-    if(new URL(asset).origin!==allowed.origin || !new URL(asset).pathname.startsWith(allowed.pathname.slice(0,-10)))throw Error()
+    if(done||denied.current)throw Error("Stopped stream")
+    const target=new URL(asset)
+    if(target.origin!==directory.origin||!target.pathname.startsWith(directory.pathname))throw Error()
     for(const [k,v] of Object.entries(auth))xhr.setRequestHeader(k,v)
    }})
-   ctl.on(Hls.Events.ERROR,(_,e)=>{if(done||!e.fatal)return
-    if([401,403,404,410].includes(e.response?.code??0))fail('unavailable')
-    else switchToMp4()})
+   ctl.on(Hls.Events.ERROR,(_,e)=>{
+    if(done||denied.current)return
+    // A denied segment can be nonfatal to HLS when another quality exists.
+    // Stop the whole lesson before any rendition or MP4 fallback can load.
+    if([401,403,404,410].includes(e.response?.code??0)){
+     denied.current=true
+     pendingStart.current=false
+     video.pause()
+     ctl?.stopLoad()
+     fail('unavailable')
+    }else if(e.fatal)switchToMp4()
+   })
    ctl.attachMedia(video);ctl.loadSource(url)
   }).catch(()=>{if(!done)switchToMp4()})
   return ()=>{done=true;ctl?.destroy()}
@@ -150,6 +163,7 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
   return ()=>clearTimeout(timer)
  },[failed,block,suspended,pausedByUser,waiting,src,playing])
  function toggle(){
+  if(failed||denied.current)return
   pendingStart.current=false
   const v=player.current!
   if(!v.paused){setPausedByUser(true);v.pause();return}
@@ -179,6 +193,7 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
  }}>
  <video loop playsInline preload="none" crossOrigin="anonymous" ref={player} poster={poster} src={src} muted={muted}
  onPlaying={()=>{pendingStart.current=false;seen();play(true);wait(false)}} onWaiting={()=>wait(true)} onPause={()=>{play(false);wait(false)}} onError={e=>{
+   if(failed||denied.current)return
    if(clip.hls_url&&!fallback){fallbackToMp4();return}
    fail(e.currentTarget.error?.code===3?'unavailable':'temporary')
    wait(false)

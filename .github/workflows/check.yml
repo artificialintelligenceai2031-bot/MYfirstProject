@@ -55,8 +55,19 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.app }}/package-lock.json
       - run: npm ci
-      - if: matrix.app != 'web'
-        run: npm test
+      - if: matrix.app == 'web'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - if: matrix.app == 'web'
+        name: Prepare local playback tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          python -m pip install -r ../backend/requirements.txt
+          echo "CHROMIUM_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - run: npm test
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=critical
 

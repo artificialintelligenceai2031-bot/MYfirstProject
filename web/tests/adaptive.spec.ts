@@ -38,6 +38,60 @@ test('adaptive playback survives a dropped segment and resumes on MP4 after a me
  await expect.poll(()=>qualities.size).toBe(2)
  await video.evaluate(v=>{v.currentTime=6})
  await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(6.3)
- await video.dispatchEvent('error')
+ await video.dispatchEvent('error',{bubbles:false})
  await expect.poll(()=>video.evaluate(v=>v.currentSrc.endsWith('moon.mp4')&&!v.paused&&v.currentTime>6&&!!v.textTracks[0]?.activeCues?.length)).toBe(true)
 })
+
+for(const status of [401,403,404,410]){
+ test(`HLS segment HTTP ${status} stops all qualities until an explicit retry`,async({page})=>{
+  await page.route('**/api/v1/feed',async route=>{
+   const response=await route.fetch()
+   const json=await response.json()
+   json.items[0].hls_url='/api/v1/media/moon/index.m3u8'
+   await route.fulfill({response,json})
+  })
+  let masters=0
+  let segments=0
+  let mp4=0
+  await page.route('**/moon/moon.mp4',route=>{mp4++;return route.continue()})
+  await page.route('**/moon/index.m3u8',route=>{
+   masters++
+   return route.fulfill({body:'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=200000\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nhigh.m3u8\n'})
+  })
+  await page.route(/\/moon\/(low|high)\.m3u8$/,route=>{
+   const quality=route.request().url().includes('low.')?'low':'high'
+   return route.fulfill({body:`#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n${quality}.ts\n#EXT-X-ENDLIST\n`})
+  })
+  let captions=0
+  let release!:()=>void
+  const gate=new Promise<void>(resolve=>{release=resolve})
+  await page.route('**/moon/moon.vtt',route=>{captions++;return route.fulfill({status:503})})
+  await page.route('**/moon/*.ts',async route=>{
+   segments++
+   await gate
+   await route.fulfill({status})
+  })
+  await page.goto('/')
+  if(status===403){
+   const interrupted=page.waitForResponse('**/moon/moon.vtt')
+   await page.getByRole('button',{name:'Captions'}).click()
+   await interrupted
+  }
+  release()
+  const retry=page.getByRole('button',{name:'Try Again'})
+  await expect(retry).toBeVisible()
+  expect(segments).toBe(1)
+  await expect(page.locator('video')).toHaveJSProperty('paused',true)
+  if(status===403){
+   // Allow the one-second caption retry deadline to pass.
+   await page.waitForTimeout(1250)
+   expect(captions).toBe(1)
+  }
+  await page.locator('video').dispatchEvent('error',{bubbles:false})
+  await retry.click()
+  await expect.poll(()=>masters).toBe(2)
+  await expect(retry).toBeVisible()
+  expect(segments).toBe(2)
+  expect(mp4).toBe(0)
+ })
+}
