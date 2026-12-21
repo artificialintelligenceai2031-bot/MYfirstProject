@@ -106,6 +106,13 @@ Live credit data was unavailable. No new paid services were configured.
 - Production web build and all 17 Chromium tests passed. Local FFmpeg fixtures exercised two HLS quality levels, a segment HTTP 503, MP4 fallback and active captions. Separate tests covered a caption HTTP 503 and video restart. Browser tests use simulated failures and stubbed family login.
 - Estimated readiness is 66% complete and 34% remaining. This is a planning estimate. Next, verify Android Media3 quality switching and caption recovery under network loss, then test sustained bandwidth drops and reconnection on physical devices. No paid services were enabled.
 
+## Android adaptive playback and caption recovery
+
+- GitHub Actions passed for 4ccd2e4. Android applies caption and quality preferences before preparation and on settings changes. Data saver respects lower configured limits. Temporary segment HTTP failures can select an alternate rendition. Explicit denials and removals stop automatic quality fallback.
+- Manual retry goes through the existing access checks and rebuilds the lesson with its WebVTT track at the saved playback position. Added Media3 tests for quality fallback, caption retry limits and restoring the media item and settings.
+- Local debug APK assembly, signature verification, 11 plain JVM tests, Android resource checks and all six caption checks passed. All test sources compiled. The local proxy blocked Robolectric's native runtime download, so check the Android job on GitHub for the full suite.
+- Estimated readiness is 67% complete and 33% remaining. Next, validate actual HLS switching, timed caption display and network reconnection on an Android device. Simulated failures and player configuration tests do not verify decoding. No paid services activated.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

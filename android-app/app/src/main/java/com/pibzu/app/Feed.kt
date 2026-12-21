@@ -211,6 +211,24 @@ internal fun PlaybackSession(
     }
 }
 
+internal fun Player.applyViewingPreferences(captions: Boolean, saver: Boolean, quality: Int) {
+    val ceiling = if (saver) minOf(480, quality) else quality
+    trackSelectionParameters = trackSelectionParameters.buildUpon()
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !captions)
+        .setMaxVideoSize(ceiling, ceiling * 16 / 9).build()
+}
+
+internal fun Player.loadLesson(clip: Video, resumeMs: Long) {
+    val item = MediaItem.Builder().setUri(clip.hls_url ?: clip.video_url)
+    clip.subtitle_url?.let {
+        item.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(it))
+            .setMimeType(MimeTypes.TEXT_VTT).setLanguage(clip.language)
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
+    }
+    val start = if (resumeMs > 0 && resumeMs < clip.duration_seconds * 1000) resumeMs else 0L
+    setMediaItem(item.build(), start)
+}
+
 @Composable
 fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, muteState: MutableState<Boolean>) {
     val ctx = LocalContext.current
@@ -219,6 +237,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
     var playing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
+    var resumeMs by remember(clip.id, profile?.id) { mutableLongStateOf(0L) }
     var position by remember { mutableFloatStateOf(0f) }
     var muted by muteState
     var panel by remember { mutableStateOf("") }
@@ -247,12 +266,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
         },
         attach = { exo ->
             player = exo
-            val item = MediaItem.Builder().setUri(clip.hls_url ?: clip.video_url)
-            clip.subtitle_url?.let {
-                item.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(it))
-                    .setMimeType(MimeTypes.TEXT_VTT).setLanguage(clip.language)
-                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
-            }
+            exo.applyViewingPreferences(vm.subtitles, vm.dataSaver, vm.config.video_quality)
             exo.volume = if (muted) 0f else 1f
             exo.addListener(object: Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -261,13 +275,16 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
                     playing = isPlaying
                 }
                 override fun onPlayerError(error: PlaybackException) {
-                    if (player === exo) { failed = true; buffering = false }
+                    if (player !== exo) return
+                    resumeMs = exo.currentPosition
+                    failed = true
+                    buffering = false
                 }
                 override fun onPlaybackStateChanged(state: Int) {
                     if (player === exo) buffering = state == Player.STATE_BUFFERING
                 }
             })
-            exo.setMediaItem(item.build())
+            exo.loadLesson(clip, resumeMs)
         },
         detach = {
             sample(false)
@@ -276,13 +293,8 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
         },
         failed = { failed = true; buffering = false }
     )
-    LaunchedEffect(player,vm.subtitles,vm.dataSaver) {
-        player?.let {
-            val ceiling = if (vm.dataSaver) 480 else vm.config.video_quality
-            it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT,!vm.subtitles)
-                .setMaxVideoSize(ceiling,ceiling*16/9).build()
-        }
+    LaunchedEffect(player, vm.subtitles, vm.dataSaver, vm.config.video_quality) {
+        player?.applyViewingPreferences(vm.subtitles, vm.dataSaver, vm.config.video_quality)
     }
     LaunchedEffect(player) {
         while (isActive && player != null) {
