@@ -85,6 +85,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - run: ./build-demo.sh
+        working-directory: android-app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PIBZU-Offline-Demo
+          path: android-app/app/build/PIBZU-Demo.apk
+          if-no-files-found: error
+          retention-days: 7
+
   infrastructure:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -35,6 +35,8 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
     private val totals = Mutex()
     private val usage = (repo.context as Pibzu).usage
     val api = repo.api
+    var demoLessons = emptyList<Video>()
+        private set
     var config by mutableStateOf(Config())
     var profile by mutableStateOf<Profile?>(null)
         private set
@@ -72,6 +74,17 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
                 subtitles = p[captions] != false
                 dataSaver = p[economy] == true
                 guestSeen = p[seen].orEmpty()
+                if (BuildConfig.PHONE_DEMO) {
+                    check(p[selected] == null)
+                    demoLessons = withContext(Dispatchers.IO) {
+                        repo.context.assets.open("lessons.json").bufferedReader().use {
+                            com.google.gson.Gson().fromJson(it, Array<Video>::class.java).toList()
+                        }
+                    }
+                    check(demoLessons.size in 1..config.guest_limit)
+                    ready = true
+                    return@launch
+                }
                 config = api.config()
                 val active = p[selected]
                 if (active != null) {

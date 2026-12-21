@@ -38,10 +38,13 @@ val verifyReleaseConfig = tasks.register("verifyReleaseConfig") {
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseConfig) }
 
+val phoneDemo = setting("phoneDemo", "false").toBooleanStrict()
+
 android {
     namespace = "com.pibzu.app"
     compileSdk = 36
     defaultConfig {
+        buildConfigField("boolean", "PHONE_DEMO", "false")
         applicationId = "com.pibzu.app"
         minSdk = 26
         targetSdk = 36
@@ -59,8 +62,18 @@ android {
             buildConfigField("String", it.uppercase(), "\"$value\"")
         }
     }
+    if (phoneDemo) {
+        sourceSets.getByName("debug") {
+            manifest.srcFile("src/demo/AndroidManifest.xml")
+            assets.srcDir(layout.buildDirectory.dir("generated/phoneDemo/assets"))
+        }
+    }
     buildTypes {
         getByName("debug") {
+            if (phoneDemo) {
+                applicationIdSuffix = ".demo"
+                buildConfigField("boolean", "PHONE_DEMO", "true")
+            }
             buildConfigField("boolean", "APP_CHECK", setting("debugAppCheck", "false").toBooleanStrict().toString())
             val api = setting("debugApi", setting("api", "http://10.0.2.2:8100/"))
             buildConfigField("String", "API", "\"${api.trimEnd('/')}/\"")

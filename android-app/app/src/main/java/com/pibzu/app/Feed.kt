@@ -93,6 +93,11 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
     LaunchedEffect(nearEnd,retry,offset) {
         if (!nearEnd || !more || error) return@LaunchedEffect
         try {
+            if (BuildConfig.PHONE_DEMO) {
+                clips.addAll(vm.demoLessons)
+                more = false
+                return@LaunchedEffect
+            }
             val headers = vm.headers()
             if (offset == 0 && initial != null && clips.isEmpty()) {
                 consume()
@@ -129,7 +134,8 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
                     when (vm.config.theme) { "sunset" -> Rose; "mint" -> Mint; else -> Sky }
                 ).padding(horizontal = 15.dp, vertical = 7.dp), color = Navy, maxLines = 1,
                     style = MaterialTheme.typography.labelMedium, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = { go("search") }) { Icon(Icons.Rounded.Search,"Search",Modifier.size(30.dp)) }
+                if (BuildConfig.PHONE_DEMO) Text("Offline demo", color = Teal, style = MaterialTheme.typography.labelMedium)
+                else IconButton(onClick = { go("search") }) { Icon(Icons.Rounded.Search,"Search",Modifier.size(30.dp)) }
             }
             VerticalPager(pager, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp),
                 pageSpacing = 16.dp, key = { clips[it].id }) { index ->
@@ -155,7 +161,7 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
                     Text(listOfNotNull("AI Animation",active.creator_name).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (page == clips.lastIndex) when {
+                if (!BuildConfig.PHONE_DEMO && page == clips.lastIndex) when {
                     error -> Action("Retry") { error = false; retry++ }
                     more -> CircularProgressIndicator()
                     else -> Action("Explore") { go("explore") }
@@ -257,7 +263,8 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
                 if (!vm.breakTime) go("login")
                 null
             } else {
-                val source = OkHttpDataSource.Factory(mediaClient(vm.headers()))
+                val source = if (BuildConfig.PHONE_DEMO) androidx.media3.datasource.DefaultDataSource.Factory(ctx)
+                    else OkHttpDataSource.Factory(mediaClient(vm.headers()))
                 ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(source).setLoadErrorHandlingPolicy(MediaRetry())).build().apply {
                     setAudioAttributes(AudioAttributes.DEFAULT,true)
                     setHandleAudioBecomingNoisy(true)
@@ -347,13 +354,13 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
                 if (profile != null && !profile.little) Floating(Icons.Rounded.Favorite,"Like") {
                     vm.send(clip,"react",mapOf("reaction" to "Loved It!"),"Loved it!")
                 }
-                Floating(if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                if (!BuildConfig.PHONE_DEMO) Floating(if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                     if (bookmarked) "Remove from Saved" else "Save",bookmarked) {
                     if (profile == null) go("login")
                     else vm.send(clip,"bookmark",mapOf("saved" to !bookmarked),if (bookmarked) "Removed" else "Saved!")
                 }
                 if (clip.quiz != null) Floating(Icons.Rounded.School,"Fun Quiz") { player?.pause(); panel = "Quiz" }
-                Floating(Icons.Rounded.MoreHoriz,"More") { player?.pause(); panel = "More" }
+                if (!BuildConfig.PHONE_DEMO) Floating(Icons.Rounded.MoreHoriz,"More") { player?.pause(); panel = "More" }
             }
         }
         LinearProgressIndicator(progress = { position }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),

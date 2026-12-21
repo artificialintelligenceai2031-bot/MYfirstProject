@@ -113,6 +113,12 @@ Live credit data was unavailable. No new paid services were configured.
 - Local debug APK assembly, signature verification, 11 plain JVM tests, Android resource checks and all six caption checks passed. All test sources compiled. The local proxy blocked Robolectric's native runtime download, so check the Android job on GitHub for the full suite.
 - Estimated readiness is 67% complete and 33% remaining. Next, validate actual HLS switching, timed caption display and network reconnection on an Android device. Simulated failures and player configuration tests do not verify decoding. No paid services activated.
 
+## Offline phone evaluation
+
+- All seven GitHub jobs passed for c7ae35a. Added a separate debug-only PIBZU Demo for adult evaluation on Android 8 or later. Five local guest lessons reuse the vertical feed, captions, mute, quizzes and replay. This package cannot connect to the internet or use accounts, parental profiles, reporting or online moderation. Never use it as a child deployment.
+- Built locally and verified APK signature, separate package ID, absence of internet permission and all 15 bundled media files against the originals. The regular debug and release builds keep their server-backed behavior. CI uploads the demo separately for seven days.
+- Readiness remains an estimated 67% complete and 33% remaining. Test installation, offline playback, caption timing, both swipe directions and quiz interruption on a real phone. Streaming interruptions still require a connected test build.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

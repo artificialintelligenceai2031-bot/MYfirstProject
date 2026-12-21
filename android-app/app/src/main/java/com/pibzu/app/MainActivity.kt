@@ -147,6 +147,18 @@ val mainTabs = listOf(
 
 @Composable
 fun PibzuApp(vm: Family, link: String?) = PibzuTheme(vm.highContrast) {
+    if (BuildConfig.PHONE_DEMO) {
+        Surface(Modifier.fillMaxSize(), color = Cream) {
+            Box(Modifier.safeDrawingPadding()) {
+                when {
+                    vm.failed -> Landing("Demo unavailable", "Reinstall the offline demo package.")
+                    !vm.ready -> Splash(vm)
+                    else -> Feed(vm, null, {}, {})
+                }
+            }
+        }
+        return@PibzuTheme
+    }
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val snack = remember { SnackbarHostState() }
