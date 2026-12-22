@@ -44,10 +44,13 @@ class Principal:
         self.require()
         check(time.time() - self.auth_time < 300, "Please sign in with Google again", 401)
 
+    def check_active(self, db):
+        check(not db.get("deletion_requests", self.uid), "Account deletion pending")
+
     def user(self, db):
         self.require()
         check(not self.automation)
-        check(not db.get("deletion_requests", self.uid), "Account deletion pending")
+        self.check_active(db)
         row = db.get("users", self.uid)
         if row is None:
             row = db.put("users", {"created_at": now(), "adult_verified": False}, self.uid)
@@ -173,6 +176,7 @@ def intended_id(db, request, uid, payload):
     fingerprint = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
     record = db.get("request_keys", digest)
     if record:
+        check(not record.get("deleted"), "Deleted resource. Start a new request.", 409)
         check(record["hash"] == fingerprint, "Idempotency key already used", 409)
         return record["target"]
     target = key()

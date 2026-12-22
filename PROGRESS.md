@@ -144,6 +144,13 @@ Live credit data was unavailable. No new paid services were configured.
 - Verified the offline APK signature, permissions and media, compiled Android tests and built the production web viewer. The 22 existing Chromium cases passed. The new delayed-video test passed after correcting its input to simulate an upward swipe. Added an Android timing check for short waits and page changes.
 - Readiness remains an estimated 68% complete and 32% remaining. Check actual frame transitions and memory use during rapid swipes on a physical phone. No paid services enabled.
 
+## Deletion and shared-device privacy
+
+- GitHub checks passed for 9b8159a. Replaying a deleted profile's original creation key now returns HTTP 409. Pending account deletion keeps its original timestamp and blocks staff access to moderation, rescans and private previews.
+- The first deletion receipt scopes Android and web screen-time cleanup to the deleted family. Other accounts retain their limits. Android ignores late playback samples for erased profiles. The receipt's profile IDs are omitted from the pending record. See documentation/safeguarding.md for interrupted responses and other devices.
+- Passed 47 backend tests with five emulator-only skips, plus 38 Firestore emulator checks. The web production build, targeted Chromium deletion test, Android debug assembly and Android test compilation passed. The Python suite reported a TestClient deprecation warning. Used synthetic accounts and temporary storage. No live accounts were deleted or paid services activated.
+- Planning estimate is 69% complete and 31% remaining. Verify real Firebase revocation, external erasure and backup restoration in isolated staging. Physical-device and cross-device checks remain pending.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

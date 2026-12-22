@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class DeletionReceipt(val deleted_profile_ids: List<String>? = null)
 data class Page<T>(val items: List<T>, val total: Int)
 data class Config(
     val guest_limit: Int = 5, val comments_enabled: Boolean = false,
@@ -95,6 +96,7 @@ interface Service {
     @GET("profiles/{id}") suspend fun profile(@HeaderMap headers: HeadersMap, @Path("id") id: String): Profile
     @GET("profiles") suspend fun profiles(@HeaderMap headers: HeadersMap, @Query("offset") offset: Int): Page<Profile>
     @POST("profiles") suspend fun create(@HeaderMap headers: HeadersMap, @Body body: Map<String, @JvmSuppressWildcards Any>): Profile
+    @POST("account/delete") suspend fun deleteAccount(@HeaderMap headers: HeadersMap): DeletionReceipt
     @POST suspend fun post(@HeaderMap headers: HeadersMap, @Url path: String, @Body body: Map<String, @JvmSuppressWildcards Any>)
     @PUT suspend fun put(@HeaderMap headers: HeadersMap, @Url path: String, @Body body: Map<String, @JvmSuppressWildcards Any>)
     @DELETE("profiles/{id}") suspend fun delete(@HeaderMap headers: HeadersMap, @Path("id") id: String)
@@ -160,8 +162,8 @@ data class Usage(val profile: String, val day: String, val millis: Long)
     suspend fun purge(before: String)
     @androidx.room.Query("DELETE FROM Usage WHERE profile=:id")
     suspend fun remove(id: String)
-    @androidx.room.Query("DELETE FROM Usage")
-    suspend fun clear()
+    @androidx.room.Query("DELETE FROM Usage WHERE profile IN (:ids)")
+    suspend fun removeProfiles(ids: List<String>)
 }
 val usageMigration = object : androidx.room.migration.Migration(1, 2) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {

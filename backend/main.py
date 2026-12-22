@@ -134,7 +134,9 @@ def asset(uid: str, filename: str, request: Request, user: User, db: DB):
         user.creator(db)
         # A rescan can change the workflow state before the incident is closed.
         check(not urgent_hold(db, uid), "Video unavailable", 404)
-    elif not (user.reviewer and not owner):
+    elif user.reviewer and not owner:
+        user.check_active(db)
+    else:
         require_visible(db, uid)
     if row.get("bundled"):
         check(filename in (row.get("video_url"), row.get("thumbnail_url"), row.get("subtitle_url")),

@@ -84,3 +84,27 @@ test('a denied child video offers a manual retry without automatic retries',asyn
  await expect(page.getByRole('button',{name:'Try Again'})).toBeVisible({timeout:2500})
  await expect(page.locator('video')).toHaveJSProperty('paused',true)
 })
+
+test('account deletion clears only the confirmed family’s local viewing totals',async({page})=>{
+ await family(page)
+ await page.getByRole('button',{name:'Profile and settings'}).click()
+ await page.getByRole('button',{name:'Parent area'}).click()
+ await page.getByRole('button',{name:'Continue with Google'}).click()
+ const remove=page.getByRole('button',{name:'Delete account'})
+ await expect(remove).toBeVisible()
+ await page.evaluate(()=>{
+  for(const id of ['Pia','Sam','Other'])localStorage.setItem('minutes:'+id,'2026-01-02/15')
+ })
+ const totals=()=>page.evaluate(()=>['Pia','Sam','Other'].map(id=>localStorage.getItem('minutes:'+id)))
+ page.on('dialog',dialog=>dialog.accept())
+ let attempts=0
+ await page.route('**/api/v1/account/delete',route=>++attempts===1
+  ?route.fulfill({status:503})
+  :route.fulfill({json:{status:'PENDING',deleted_profile_ids:['Pia','Sam']}}))
+ await remove.click()
+ await expect(page.getByRole('alert')).toBeVisible()
+ expect(await totals()).toEqual(Array(3).fill('2026-01-02/15'))
+ await remove.click()
+ await expect(remove).toHaveCount(0)
+ expect(await totals()).toEqual([null,null,'2026-01-02/15'])
+})

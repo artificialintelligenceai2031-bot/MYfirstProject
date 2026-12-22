@@ -1,7 +1,7 @@
 """Explicit allowlists isolate studio resources. No generic document-write endpoints."""
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Body, Request
+from fastapi import APIRouter, Body, Depends, Request
 
 from access import DB, Paging, User, intended_id, settings
 from catalog import allowed_catalog, urgent_hold, urls
@@ -9,7 +9,14 @@ from creator import schedule
 from models import Catalog, Config, Decision, Job, JobStatus, Schedule
 from storage import check, now
 
-router = APIRouter()
+
+def active_staff(user: User, db: DB):
+    # Firebase role claims may remain valid while external deletion is pending.
+    if user.reviewer:
+        user.check_active(db)
+
+
+router = APIRouter(dependencies=[Depends(active_staff)])
 CatalogName = Literal["categories", "languages", "curriculums", "country_settings"]
 Resource = Literal[CatalogName, "videos", "creators", "users", "reports", "comments", "automation_jobs",
                    "audit_logs", "teachers", "deletion_requests", "moderation_logs"]

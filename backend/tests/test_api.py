@@ -541,3 +541,60 @@ def test_scheduler_configuration_and_firebase_fallback(client, service_token, mo
     service_token.side_effect = ValueError("wrong audience")
     assert client.post(DUE, json={}, headers=SERVICE_HEADERS).status_code == 401
     assert client.get("me", headers=SIGNED).json()["uid"] == "test-user"
+
+
+def test_deleted_profile_cannot_be_recreated_by_retry(client):
+    sign_in("family")
+    client.post("consents", json={"accepted": True})
+    payload = {"nickname": "Bird", "age_group": "9-12", "avatar": "keeper"}
+    key = {"Idempotency-Key": "first-child"}
+    first = client.post("profiles", json=payload, headers=key).json()["id"]
+    assert client.post("profiles", json=payload, headers=key).json()["id"] == first
+    sibling = client.post("profiles", json={**payload, "nickname": "Sam"}).json()["id"]
+    for pid in (first, sibling):
+        assert client.post("videos/moon/bookmark", headers={"X-Profile-Id": pid},
+                           json={"saved": True}).status_code == 200
+    assert client.delete(f"profiles/{first}").status_code == 200
+    assert client.post("profiles", json=payload, headers=key).status_code == 409
+    assert client.get(f"profiles/{first}").status_code == 404
+    assert client.get("feed", headers={"X-Profile-Id": first}).status_code == 404
+    assert client.get("bookmarks", headers={"X-Profile-Id": sibling}).json()["total"] == 1
+    with unit() as db:
+        assert not db.rows("bookmarks", profile_id=first)
+        assert not db.rows("request_keys", target=first)
+
+
+def test_account_deletion_scopes_local_cleanup_and_preserves_request_on_retry(client):
+    ids = {}
+    for owner in ("family", "other"):
+        sign_in(owner)
+        client.post("consents", json={"accepted": True})
+        ids[owner] = client.post("profiles", json={
+            "nickname": "Bird", "age_group": "9-12", "avatar": "keeper"
+        }).json()["id"]
+    sign_in("family")
+    client.post("consents", json={"accepted": False})
+    deletion = client.post("account/delete", json={}).json()
+    assert deletion["deleted_profile_ids"] == [ids["family"]]
+    retry = client.post("account/delete", json={}).json()
+    assert retry["created_at"] == deletion["created_at"]
+    with unit() as db:
+        assert "deleted_profile_ids" not in db.get("deletion_requests", "family")
+    sign_in("other")
+    assert client.get(f"profiles/{ids['other']}").status_code == 200
+
+
+@pytest.mark.parametrize("role", ["moderator", "admin"])
+def test_pending_account_loses_staff_access_immediately(client, role):
+    sign_in("lead", "admin")
+    video = client.get("videos/moon").json()
+    assert client.post("admin/videos/moon/quarantine", json={}).status_code == 200
+    sign_in("staff", role)
+    assert client.get(video["video_url"]).status_code == 200
+    assert client.get("admin/reports").status_code == 200
+    assert client.post("account/delete", json={}).json()["status"] == "PENDING"
+    assert client.get("admin/reports").status_code == 403
+    assert client.get(video["video_url"]).status_code == 403
+    assert client.post("admin/videos/moon/retry", json={}).status_code == 403
+    sign_in("lead", "admin")
+    assert client.get("admin/videos/moon").json()["status"] == "QUARANTINED"

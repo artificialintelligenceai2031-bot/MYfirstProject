@@ -29,8 +29,14 @@ export function Family({profile,select}:Props){
  }
  const remove=async()=>{
   if(!confirm('Request deletion of the entire family account and all its profiles?'))return
-  await request('/account/delete',{})
-  await logout();select()
+  const result=await request<{deleted_profile_ids?:string[]}>('/account/delete',{})
+  try{
+   for(const id of result.deleted_profile_ids??profiles.map(p=>p.id)){
+    localStorage.removeItem('minutes:'+id)
+   }
+  }finally{
+   try{await logout()}finally{select()}
+  }
  }
  const settings=editing?.settings
  return <fieldset disabled={busy} className="family">

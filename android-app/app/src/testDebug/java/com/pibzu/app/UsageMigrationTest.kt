@@ -13,6 +13,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class UsageMigrationTest {
+    @Test fun deletingOneFamilyPreservesOtherScreenTimeLimits() {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), LocalDb::class.java).build()
+        try {
+            runBlocking {
+                val dao = db.usage()
+                for (id in listOf("a", "b", "other")) {
+                    dao.save(Usage(id, "2026-03-01", 12000))
+                    dao.save(Usage(id, "2026-03-02", 34000))
+                }
+                dao.removeProfiles(listOf("a", "b"))
+                assertEquals(null, dao.millis("a", "2026-03-01"))
+                assertEquals(null, dao.millis("b", "2026-03-02"))
+                assertEquals(34000L, dao.millis("other", "2026-03-02"))
+            }
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun existingTotalsSurviveUpgradeAndAcceptPartialSeconds() {
         val context = RuntimeEnvironment.getApplication()
         val name = "upgrade.db"

@@ -33,6 +33,8 @@ fun linkId(host: String?, scheme: String?, path: List<String>, expectedHost: Str
 class Family @Inject constructor(val repo: Repository) : ViewModel() {
     private val prefs = repo.context.prefs
     private val totals = Mutex()
+    // Prevent late playback samples from recreating erased Room rows.
+    private val erasedProfiles = mutableSetOf<String>()
     private val usage = (repo.context as Pibzu).usage
     val api = repo.api
     var demoLessons = emptyList<Video>()
@@ -171,14 +173,24 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
     }
     suspend fun remove(id: String) {
         api.delete(adult(), id)
-        totals.withLock { usage.remove(id) }
+        totals.withLock {
+            erasedProfiles.add(id)
+            usage.remove(id)
+        }
         if (id == profile?.id) switch(null)
         refreshParent()
     }
     suspend fun removeAll() {
-        api.post(adult(), "account/delete", emptyMap())
-        totals.withLock { usage.clear() }
-        signOut()
+        val receipt = api.deleteAccount(adult())
+        val ids = receipt.deleted_profile_ids ?: profiles.map { it.id }
+        try {
+            totals.withLock {
+                erasedProfiles.addAll(ids)
+                ids.chunked(200).forEach { usage.removeProfiles(it) }
+            }
+        } finally {
+            signOut()
+        }
     }
     private fun day(p: Profile) = LocalDate.now(ZoneId.of(p.settings.timezone)).toString()
     suspend fun today(p: Profile) = totals.withLock {
@@ -203,6 +215,7 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
         val p = child ?: return
         val zone = ZoneId.of(p.settings.timezone)
         totals.withLock {
+            if (p.id in erasedProfiles) return
             var total = 0L
             for ((date, delta) in viewingDays(end, zone, elapsedMs)) {
                 total = (usage.millis(p.id, date) ?: 0L) + delta

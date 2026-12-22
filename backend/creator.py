@@ -179,6 +179,7 @@ def process(uid, user, request, retry=False):
     with unit() as db:
         if retry:
             check(user.reviewer)
+            user.check_active(db)
             row = db.get("videos", uid, True)
             check(row["status"] in {"AI_REVIEW", "QUARANTINED"}, "Nothing to retry", 409)
             if row.get("bundled"):

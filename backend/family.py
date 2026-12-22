@@ -82,6 +82,11 @@ def erase_profile(db, uid):
     for table in ("reactions", "bookmarks", "comments"):
         for row in db.rows(table, profile_id=uid):
             db.delete(table, row["id"])
+    # Keep only a replay marker. The original fingerprint and profile ID
+    # must not survive deletion or allow a delayed POST to recreate the child.
+    for record in db.rows("request_keys", target=uid):
+        db.put("request_keys", {"owner": record["owner"], "deleted": True,
+                                "created_at": record["created_at"]}, record["id"])
     db.delete("child_profiles", uid)
 
 
@@ -98,7 +103,10 @@ def delete_profile(uid: str, user: User, db: DB):
 def delete_account(user: User, db: DB):
     user.recent()
     uid = user.uid
-    for profile in db.rows("child_profiles", owner=uid):
+    if existing := db.get("deletion_requests", uid):
+        return existing
+    profiles = db.rows("child_profiles", owner=uid)
+    for profile in profiles:
         erase_profile(db, profile["id"])
     for video in db.rows("videos", creator_id=uid):
         db.put("videos", {**video, "status": "REMOVED"})
@@ -106,7 +114,9 @@ def delete_account(user: User, db: DB):
         db.delete("comments", comment["id"])
     for table in ("users", "parental_consents", "creators", "teachers"):
         db.delete(table, uid)
-    return db.put("deletion_requests", {"created_at": now(), "status": "PENDING"}, uid)
+    pending = db.put("deletion_requests", {"created_at": now(), "status": "PENDING"}, uid)
+    # Return the cleanup scope to this authenticated device only.
+    return {**pending, "deleted_profile_ids": [p["id"] for p in profiles]}
 
 
 def pair(profile, video_id):
