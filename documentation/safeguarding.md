@@ -12,6 +12,12 @@ This is a release procedure for trained staff. Until every dependency has been t
 
 The service needs an independent verification process and protected records. An administrator clicking a button does not conduct that process. A recent sign-in check has a time window. Before launch, test a device handed to a child immediately after the adult signs in and require a fresh, adult-only interaction at the parent boundary.
 
+## Check child access after switching devices
+
+In isolated staging, start a child video on the web and hide the tab. Withdraw consent on a second device, then return to the tab on a slow connection. Confirm the video stays hidden and paused while the request runs. A denial or an eight-second timeout should remove the player and leave the parent area accessible. Repeat with a quiz open and after visiting the parent area. With consent intact, confirm that newly blocked categories disappear.
+
+A continuously visible viewer polls every 15 seconds. Record the actual delay before access stops. Polling cannot guarantee instant revocation, and daily viewing totals remain local to each device.
+
 ## Review a submission
 
 Review private media in the authorized review environment. Verify that the reviewed file, thumbnail, captions, quiz and metadata correspond to the exact version due to be published. Record an evidence reference and reviewer for each checkpoint.

@@ -157,6 +157,12 @@ Live credit data was unavailable. No new paid services were configured.
 - Synthetic API tests rejected stale copies after withdrawal of consent, profile deletion, quarantine, video removal and a pending account deletion. Fresh copies matched. Missing, corrupt, empty, identical-path and malformed inputs failed closed.
 - Local backend suite passed 49 tests with five Firestore emulator skips and one TestClient deprecation warning. No live data or paid resources used. The estimate remains 69% complete and 31% remaining until staging can validate recovery across Firestore, identity and media.
 
+## Web child session checkpoint
+
+- The viewer waits for profile verification on entry. Hiding the tab cancels pending checks. Returning to the tab or leaving the parent area keeps child content hidden until a fresh check succeeds. A denial or eight-second timeout removes playback. A successful check with unchanged settings preserves the paused player.
+- Production web build passed. All 27 Chromium tests passed, including delayed verification, withdrawal with a quiz open, timeout after parent access, full-screen scrolling, adaptive playback and caption recovery. The tests used simulated account responses and local media.
+- Estimate remains 69% complete and 31% remaining. Follow documentation/safeguarding.md for a two-device staging check. Foreground sessions still poll every 15 seconds and daily totals are device-local.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

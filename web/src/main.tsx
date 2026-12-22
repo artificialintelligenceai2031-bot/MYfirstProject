@@ -59,10 +59,19 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  const little=profile?.age_group==='3-5'
  const limit=conf?.guest_limit??5
  const blocked=(v:Video)=>!profile&&!watchLog.includes(v.id)&&watchLog.length>=limit
- const [unverified,setUnverified]=useState(false)
+ const [access,setAccess]=useState<'initial'|'ready'|'checking'|'denied'>(profile?'initial':'ready')
+ const unverified=access==='denied'
+ const checking=access==='checking'
+ const waiting=access==='initial'||checking
+ // Keep playback position while hiding cached content during a resume check.
+ const restricted=checking?{inert:true,style:{display:'none'}}:{}
  const parentOpen=menu==='Parent'
  useEffect(()=>{
-  if(!profile||parentOpen)return
+  if(!profile)return
+  function lock(){
+   setAccess(old=>old==='ready'?'checking':old)
+  }
+  if(parentOpen){lock();return}
   let done=false
   let pending:AbortController|undefined
   async function refresh(){
@@ -71,7 +80,7 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
    pending=controller
    const timeout=setTimeout(()=>{
     controller.abort()
-    if(!done){pending=undefined;setUnverified(true)}
+    if(!done&&pending===controller){pending=undefined;setAccess('denied')}
    },8000)
    try{
     const latest=await request<Profile>('/profiles/'+encodeURIComponent(profile.id),undefined,undefined,'GET',controller.signal)
@@ -79,17 +88,25 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
     if(latest.id!==profile.id||!latest.settings)throw Error()
     const fields=Object.keys(profile).concat(Object.keys(profile.settings)).sort()
     if(JSON.stringify(latest,fields)!==JSON.stringify(profile,fields))scope(latest)
-    else setUnverified(false)
-   }catch{if(!done&&!controller.signal.aborted)setUnverified(true)}
+    else setAccess('ready')
+   }catch{if(!done&&!controller.signal.aborted)setAccess('denied')}
    finally{clearTimeout(timeout);if(pending===controller)pending=undefined}
   }
-  refresh()
+  function visibility(){
+   if(document.hidden){
+    // A request started before suspension cannot authorize the next session.
+    pending?.abort()
+    pending=undefined
+    lock()
+   }else refresh()
+  }
+  visibility()
   const timer=setInterval(refresh,15000)
-  document.addEventListener('visibilitychange',refresh)
+  document.addEventListener('visibilitychange',visibility)
   window.addEventListener('focus',refresh)
   return ()=>{
    done=true;pending?.abort();clearInterval(timer)
-   document.removeEventListener('visibilitychange',refresh)
+   document.removeEventListener('visibilitychange',visibility)
    window.removeEventListener('focus',refresh)
   }
  },[profile,parentOpen,reset])
@@ -156,11 +173,12 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  <button className="searchIcon" aria-label="Search" onClick={()=>go('Search')}><Search strokeWidth={2.5}/></button>
  <button className="avatar" aria-label="Profile and settings" onClick={()=>setMenu('Profile')}><span>{profile?.avatar||<img src="/pibu.svg" alt="Pibu"/>}</span><ChevronDown size={18} strokeWidth={3}/></button>
  </div></div></header>
- {unverified||loading||error||!active?<main className="empty"><img src="/pibu.svg" width={130} alt="Pibu"/><h2 role="status">{unverified?'Ask a parent to check your profile.':loading?'Getting something fun ready…':error||'No videos here yet.'}</h2>{!loading&&<button className="primary" onClick={()=>reload(reset+1)}>Try Again</button>}</main>:
- page==='Home'?<main className="home">
+ {checking&&<div className="empty" role="status">Checking your profile…</div>}
+ {unverified||access==='initial'||loading||error||!active?<main className="empty"><img src="/pibu.svg" width={130} alt="Pibu"/><h2 role="status">{unverified?'Ask a parent to check your profile.':waiting?'Checking your profile…':loading?'Getting something fun ready…':error||'No videos here yet.'}</h2>{!waiting&&!loading&&<button className="primary" onClick={()=>reload(reset+1)}>Try Again</button>}</main>:
+ page==='Home'?<main className="home" {...restricted}>
  <div className="hero">
  {blocked(active)?<div className="player locked"><img src="/pibu.svg" width="125" alt="Pibu"/><button className="primary" onClick={()=>setMenu('Parent')}>Ask a parent</button></div>:
- <Player key={active.id} clip={active} profile={profile} block={!!menu} muted={muted} mute={mute}
+ <Player key={active.id} clip={active} profile={profile} block={!!menu||checking} muted={muted} mute={mute}
  next={next?()=>watch(next):undefined} back={index?()=>watch(clips[index-1]):undefined} seen={seen} onBreak={()=>setMenu('Break')}/>}
  <div className="actions">
  {!little&&<button className={liked.includes(active.id)?'selected':''} onClick={()=>protectedMenu('Reactions')} aria-label="Like"><span><Heart color="#fc6384" fill="#fc6384"/></span>{liked.includes(active.id)?'Liked':'Like'}</button>}
@@ -182,7 +200,7 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  <p>Ready for a fun question?</p>
  <button onClick={()=>test(active)}>Start quiz <ArrowRight size={18} strokeWidth={3}/></button></section>}
  </aside>
- </main>:<main className="library">
+ </main>:<main className="library" {...restricted}>
  <h1>{page==='Learn'?'Learn with Pibu':page}</h1>
  {page!=='Saved'&&<div className="filters">
  <label><Search/><input autoFocus={page==='Search'} value={term} onChange={e=>search(e.target.value)} placeholder="Find something fun" aria-label="Find something fun" maxLength={120}/></label>
@@ -193,7 +211,7 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  {!visible.length&&<div className="empty"><img src="/pibu.svg" width="125" alt="Pibu"/><h2>{page==='Saved'?'Your favourite videos will appear here.':'Nothing here yet. Try another topic.'}</h2><button className="primary" onClick={()=>go('Explore')}>Explore Videos</button></div>}
  {clips.length<total&&<button className="primary" disabled={busy} onClick={more}>Show more videos</button>}
  </main>}
- {menu&&<Dialog label={menu} key={menu} close={close}>
+ {menu&&(access==='ready'||['Profile','Parent','Break','Report','Notice'].includes(menu))&&<Dialog label={menu} key={menu} close={close}>
  {menu==='Profile'&&<><img src="/pibu.svg" width="105" alt="Pibu"/><h2>{profile?'Hi, '+profile.nickname+'!':'My profile'}</h2>
  <button className="primary" onClick={()=>setMenu('Parent')}><LockKeyhole/>Parent area</button>
  <button onClick={()=>{localStorage.setItem('contrast',String(!contrast));contrastMode(!contrast)}}><Sun/>High contrast {contrast?'on':'off'}</button>

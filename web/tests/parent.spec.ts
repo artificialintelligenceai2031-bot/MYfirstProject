@@ -108,3 +108,67 @@ test('account deletion clears only the confirmed family’s local viewing totals
  await expect(remove).toHaveCount(0)
  expect(await totals()).toEqual([null,null,'2026-01-02/15'])
 })
+
+async function visibility(page:Page,hidden:boolean){
+ await page.evaluate(value=>{
+  Object.defineProperty(document,'hidden',{configurable:true,value})
+  document.dispatchEvent(new Event('visibilitychange'))
+ },hidden)
+}
+
+test('returning to a child session conceals cached content until verified',async({page})=>{
+ await family(page)
+ const video=page.locator('video')
+ const original=await video.elementHandle()
+ let release!:()=>void
+ const gate=new Promise<void>(resolve=>{release=resolve})
+ await page.route('**/api/v1/profiles/Pia',async route=>{
+  await gate
+  await route.fallback()
+ })
+ await visibility(page,true)
+ await visibility(page,false)
+ await expect(page.getByText('Checking your profile…')).toBeVisible()
+ await expect(video).toBeHidden()
+ await expect(page.locator('h1')).toBeHidden()
+ release()
+ await expect(video).toBeVisible()
+ expect(await original!.evaluate(v=>v.isConnected&&v.paused)).toBe(true)
+})
+
+test('a denied resume closes a cached quiz and leaves parent access available',async({page})=>{
+ await family(page)
+ await page.getByRole('button',{name:'Quiz',exact:true}).click()
+ const quiz=page.getByRole('dialog',{name:'Quiz'})
+ await expect(quiz).toBeVisible()
+ await visibility(page,true)
+ await expect(quiz).toBeHidden()
+ await page.route('**/api/v1/profiles/Pia',route=>route.fulfill({status:403}))
+ await visibility(page,false)
+ await expect(page.getByText('Ask a parent to check your profile.')).toBeVisible()
+ await expect(quiz).toBeHidden()
+ await expect(page.locator('video')).toHaveCount(0)
+ await page.getByRole('button',{name:'Profile and settings'}).click()
+ await expect(page.getByRole('button',{name:'Parent area'})).toBeVisible()
+})
+
+test('a stalled check after leaving the parent area closes child playback',async({page})=>{
+ await page.clock.install()
+ await family(page)
+ await page.getByRole('button',{name:'Profile and settings'}).click()
+ await page.getByRole('button',{name:'Parent area'}).click()
+ let release!:()=>void
+ const gate=new Promise<void>(resolve=>{release=resolve})
+ await page.route('**/api/v1/profiles/Pia',async route=>{
+  await gate
+  await route.fallback()
+ })
+ const request=page.waitForRequest('**/api/v1/profiles/Pia')
+ await page.getByRole('button',{name:'Close',exact:true}).click()
+ await request
+ await expect(page.locator('video')).toBeHidden()
+ await page.clock.fastForward(8100)
+ release()
+ await expect(page.getByText('Ask a parent to check your profile.')).toBeVisible()
+ await expect(page.locator('video')).toHaveCount(0)
+})
