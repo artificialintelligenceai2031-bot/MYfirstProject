@@ -170,6 +170,12 @@ Live credit data was unavailable. No new paid services were configured.
 - Passed 51 backend tests and 41 Firestore emulator checks, the web production build, 28 Chromium tests and a focused repeat with 30 seconds each from two sources. Local Android debug assembly and test compilation passed. The Maven mirror returned HTTP 403 for Robolectric's native runtime during local test execution. Check the Android job on GitHub.
 - Planning estimate is 70% complete and 30% remaining. Validate two physical devices, simultaneous playback, late or missing final reports, clock changes and offline recovery. The shared limit is approximate between reports. Review the last retained day for inactive profiles and measure database costs before rollout.
 
+## Final viewing interval checkpoint
+
+- Android attempts a final cumulative report when leaving a resumed child session. The web player counts the last partial second before tab suspension and sends a keepalive request on hide, page exit or entry into parent controls. Final responses cannot grant access or replace newer restrictions.
+- Web build and all 12 Chromium parent tests passed, including duplicate lifecycle events, a failed send followed by same-day recovery and entry into parent controls. Android debug assembly and unit test compilation passed locally. The Android lifecycle test checks that leaving the resumed state triggers one exit callback.
+- Estimate remains 70% complete and 30% remaining. Test forced termination, concurrent playback and poor connectivity on two physical devices. A final upload is best effort. The next successful same-day check from that device recovers its stored total.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

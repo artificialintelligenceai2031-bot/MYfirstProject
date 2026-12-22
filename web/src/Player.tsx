@@ -156,10 +156,21 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
    }
   }
   check()
+  function finish(){
+   account()
+   last=undefined
+   video.pause()
+  }
+  const hide=()=>{if(document.hidden)finish()}
+  // Capture the partial second before the viewer sends its cumulative report.
+  document.addEventListener('visibilitychange',hide,true)
+  window.addEventListener('pagehide',finish,true)
   const timer=setInterval(check,1000)
   window.addEventListener('storage',check)
   return ()=>{
    clearInterval(timer)
+   document.removeEventListener('visibilitychange',hide,true)
+   window.removeEventListener('pagehide',finish,true)
    window.removeEventListener('storage',check)
    account()
   }

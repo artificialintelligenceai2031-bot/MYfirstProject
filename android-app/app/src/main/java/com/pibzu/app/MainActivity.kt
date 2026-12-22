@@ -265,7 +265,7 @@ private fun ChildScreen(vm: Family, go: (String) -> Unit, content: @Composable (
         }
         child == null -> content()
         else -> key(vm.changed, child.id) {
-            VerifiedSession(ask, { vm.refreshChild(child) }) {
+            VerifiedSession(ask, { vm.refreshChild(child) }, { vm.finishViewing(child) }) {
                 if (vm.breakTime) Landing(stringResource(R.string.break_time)) {
                     Action("Ask a Parent", click = ask)
                     TextButton(onClick = { vm.load() }) { Text("Check time") }
@@ -278,10 +278,12 @@ private fun ChildScreen(vm: Family, go: (String) -> Unit, content: @Composable (
 private enum class Access { CHECKING, READY, FAILED }
 
 @Composable
-internal fun VerifiedSession(ask: () -> Unit, verify: suspend () -> Unit, content: @Composable () -> Unit) {
+internal fun VerifiedSession(ask: () -> Unit, verify: suspend () -> Unit, finish: () -> Unit = {}, content: @Composable () -> Unit) {
     // Leaving RESUMED disposes the player. Re-entry requires a fresh owner and consent check.
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     if (state != Lifecycle.State.RESUMED) return
+    val finishSession by rememberUpdatedState(finish)
+    DisposableEffect(Unit) { onDispose { finishSession() } }
     val check by rememberUpdatedState(verify)
     var attempt by remember { mutableIntStateOf(0) }
     var access by remember(attempt) { mutableStateOf(Access.CHECKING) }

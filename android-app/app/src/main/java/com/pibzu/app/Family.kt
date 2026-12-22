@@ -119,8 +119,9 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
     suspend fun headers() = repo.headers(profile)
     suspend fun adult() = repo.headers(parent = true)
     private fun sourceKey(id: String) = stringPreferencesKey("time_source_$id")
-    private val shared = mutableMapOf<String, Pair<String, Long>>()
-    private fun otherMillis(id: String, date: String) = shared[id]?.takeIf { it.first == date }?.second ?: 0L
+    private data class Checkpoint(val local: ScreenTime, val otherMs: Long)
+    private val shared = mutableMapOf<String, Checkpoint>()
+    private fun otherMillis(id: String, date: String) = shared[id]?.takeIf { it.local.day == date }?.otherMs ?: 0L
 
     private suspend fun sample(child: Profile) = totals.withLock {
         check(child.id !in erasedProfiles)
@@ -134,13 +135,40 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
         ScreenTime(date, source, usage.millis(child.id, date) ?: 0L)
     }
 
+    // Never use the final response to authorize playback or change the active profile.
+    fun finishViewing(child: Profile) {
+        val generation = changed
+        viewModelScope.launch {
+            // Let player disposal enqueue its last fractional sample before taking the lock.
+            yield()
+            try {
+                withTimeoutOrNull(8_000) {
+                    val previous = shared[child.id]?.local ?: return@withTimeoutOrNull
+                    if (generation != changed || profile != child) return@withTimeoutOrNull
+                    val report = sample(child)
+                    if (report.elapsed_ms == 0L || report == previous) return@withTimeoutOrNull
+                    val headers = adult()
+                    if (generation == changed && profile == child && child.id !in erasedProfiles) {
+                        api.syncTime(headers, child.id, report)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The next verified session sends the cumulative total again.
+            }
+        }
+    }
+
     suspend fun refreshChild(child: Profile) {
         val generation = changed
         val headers = adult()
-        var result = api.syncTime(headers, child.id, sample(child))
+        var report = sample(child)
+        var result = api.syncTime(headers, child.id, report)
         check(result.profile.id == child.id)
         if (result.other_ms == null && result.profile.settings.timezone != child.settings.timezone) {
-            result = api.syncTime(headers, child.id, sample(result.profile))
+            report = sample(result.profile)
+            result = api.syncTime(headers, child.id, report)
         }
         val latest = result.profile
         val other = checkNotNull(result.other_ms)
@@ -150,7 +178,7 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
             val local = usage.millis(child.id, result.day) ?: 0L
             currentCoroutineContext().ensureActive()
             if (generation != changed || profile != child) return
-            shared[child.id] = result.day to other
+            shared[child.id] = Checkpoint(report, other)
             latest.settings.restTime() || local + other >= latest.settings.daily_minutes * 60_000L
         }
         if (latest != child) {

@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {Heart,Bookmark,Ellipsis,Search,ChevronDown,ChevronRight,BookOpen,Compass,House,UserRound,LockKeyhole,Flag,X,Sparkles,Play,Check,Share2,ArrowRight,Lightbulb,ListVideo,MessageCircle,ShieldCheck,Sun,Globe} from 'lucide-react'
 import {Family} from './family'
 import {Player,time} from './Player'
-import {useAsset,request,syncTime,type Page,type Video,type Profile,type Config,type Label} from './api'
+import {useAsset,request,syncTime,finishViewing,type Page,type Video,type Profile,type Config,type Label} from './api'
 import '@fontsource-variable/nunito'
 import './style.css'
 
@@ -71,7 +71,8 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
   function lock(){
    setAccess(old=>old==='ready'?'checking':old)
   }
-  if(parentOpen){lock();return}
+  const finish=()=>finishViewing(profile)
+  if(parentOpen){lock();finish();return}
   let done=false
   let pending:AbortController|undefined
   async function refresh(){
@@ -98,16 +99,19 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
     pending?.abort()
     pending=undefined
     lock()
+    finish()
    }else refresh()
   }
   visibility()
   const timer=setInterval(refresh,15000)
   document.addEventListener('visibilitychange',visibility)
   window.addEventListener('focus',refresh)
+  window.addEventListener('pagehide',finish)
   return ()=>{
    done=true;pending?.abort();clearInterval(timer)
    document.removeEventListener('visibilitychange',visibility)
    window.removeEventListener('focus',refresh)
+   window.removeEventListener('pagehide',finish)
   }
  },[profile,parentOpen,reset])
  const close=()=>{setMenu('');say('');respond(undefined)}

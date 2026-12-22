@@ -42,10 +42,10 @@ export async function headers(profile?:Profile){
  if(profile) values['X-Profile-Id']=profile.id
  return values
 }
-export async function request<T>(path:string, body?:unknown,profile?:Profile,method=body?'POST':'GET',signal?:AbortSignal):Promise<T>{
+export async function request<T>(path:string, body?:unknown,profile?:Profile,method=body?'POST':'GET',signal?:AbortSignal,keepalive=false):Promise<T>{
  const options=await headers(profile)
  if(body) options['Content-Type']='application/json'
- const res=await fetch(base+path,{method,signal,headers:options,body:body?JSON.stringify(body):undefined})
+ const res=await fetch(base+path,{method,signal,keepalive,headers:options,body:body?JSON.stringify(body):undefined})
  if(!res.ok)throw new Error(res.status===401?'Ask a parent to sign in again.':res.status===422?'Please check your choices.':'We couldn’t do that. Please try again.')
  return res.json()
 }
@@ -93,10 +93,10 @@ export function useAsset(url?:string,profile?:Profile,onFailure?:(reason:MediaFa
  },[url,profile,onFailure,caption])
  return !url?undefined:!profile&&!caption?mediaPath(url):asset?.url===url?asset?.src:undefined
 }
-const shared=new WeakMap<Profile,{day:string,other_ms:number}>()
+const shared=new WeakMap<Profile,{day:string,other_ms:number,source:string,elapsed_ms:number}>()
+const finalReports=new WeakMap<Profile,number>()
 
 function viewingClock(p:Profile,increment=0){
-
  const {timezone}=p.settings
  const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:timezone,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date())
  const [day,current]=clock.split(' ')
@@ -108,15 +108,34 @@ function viewingClock(p:Profile,increment=0){
  return {day,current,count,source}
 }
 
-export async function syncTime(p:Profile,signal:AbortSignal){
+function timeReport(p:Profile){
  const {day,count,source}=viewingClock(p)
+ return {day,source,elapsed_ms:Math.floor(count*1000)}
+}
+
+const timePath=(p:Profile)=>'/profiles/'+encodeURIComponent(p.id)+'/screen-time'
+
+// Best effort only. A late exit response must never restore a child session.
+export function finishViewing(p:Profile){
+ const previous=shared.get(p)
+ if(!previous||!localStorage.getItem('minutes:'+p.id))return
+ const report=timeReport(p)
+ if(!report.elapsed_ms||finalReports.get(p)===report.elapsed_ms)return
+ if(previous.source===report.source&&previous.elapsed_ms>=report.elapsed_ms)return
+ finalReports.set(p,report.elapsed_ms)
+ void request(timePath(p),report,undefined,'POST',AbortSignal.timeout(8000),true)
+  .catch(()=>{if(finalReports.get(p)===report.elapsed_ms)finalReports.delete(p)})
+}
+
+export async function syncTime(p:Profile,signal:AbortSignal){
+ const report=timeReport(p)
  const result=await request<{profile:Profile,day:string,other_ms:number}>(
-  '/profiles/'+encodeURIComponent(p.id)+'/screen-time',
-  {day,source,elapsed_ms:Math.floor(count*1000)},undefined,'POST',signal)
+  timePath(p),report,undefined,'POST',signal)
  if(signal.aborted)throw Error()
  if(result.profile.settings.timezone===p.settings.timezone){
-  if(result.day!==day||!Number.isSafeInteger(result.other_ms)||result.other_ms<0)throw Error()
-  shared.set(p,{day,other_ms:result.other_ms})
+  if(result.day!==report.day||!Number.isSafeInteger(result.other_ms)||result.other_ms<0)throw Error()
+  shared.set(p,{...report,other_ms:result.other_ms})
+  finalReports.delete(p)
  }
  return result.profile
 }

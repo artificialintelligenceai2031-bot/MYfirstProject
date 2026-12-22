@@ -195,3 +195,39 @@ test('time from another device stops playback without adding it to local reports
  expect(await page.locator('video').evaluate(v=>v.paused)).toBe(true)
  expect(await page.evaluate(()=>Number(localStorage.getItem('minutes:Pia')!.split('/')[1]))).toBeLessThan(60)
 })
+
+test('hiding captures the partial interval once and a failed exit is retried on resume',async({page})=>{
+ await page.clock.install()
+ await family(page)
+ const reports:{source:string,elapsed_ms:number}[]=[]
+ await page.route('**/api/v1/profiles/Pia/screen-time',async route=>{
+  reports.push(route.request().postDataJSON())
+  if(reports.length===1)return route.fulfill({status:503})
+  await route.fallback()
+ })
+ await page.clock.fastForward(450)
+ await page.evaluate(()=>{
+  Object.defineProperty(document,'hidden',{configurable:true,value:true})
+  document.dispatchEvent(new Event('visibilitychange'))
+  window.dispatchEvent(new Event('pagehide'))
+ })
+ await expect.poll(()=>reports.length).toBe(1)
+ expect(reports[0].elapsed_ms).toBeGreaterThanOrEqual(400)
+ await page.clock.fastForward(20000)
+ expect(reports).toHaveLength(1)
+ await visibility(page,false)
+ await expect(page.locator('video')).toBeVisible()
+ expect(reports).toHaveLength(2)
+ expect(reports[1]).toEqual(reports[0])
+})
+
+test('opening parent controls reports playback before the next periodic check',async({page})=>{
+ await family(page)
+ const sent=page.waitForRequest('**/api/v1/profiles/Pia/screen-time')
+ await page.getByRole('button',{name:'Profile and settings'}).click()
+ await page.getByRole('button',{name:'Parent area'}).click()
+ const report=(await sent).postDataJSON()
+ expect(report.elapsed_ms).toBeGreaterThan(0)
+ expect(report.source).toMatch(/^[a-f0-9]{32}$/)
+ await expect(page.getByRole('button',{name:'Continue with Google'})).toBeVisible()
+})

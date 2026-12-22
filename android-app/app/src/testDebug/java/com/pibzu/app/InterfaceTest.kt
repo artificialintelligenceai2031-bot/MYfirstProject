@@ -50,13 +50,14 @@ class InterfaceTest {
             override val lifecycle = androidx.lifecycle.LifecycleRegistry.createUnsafe(this)
         }
         var checks = 0
+        var exits = 0
         owner.lifecycle.currentState = androidx.lifecycle.Lifecycle.State.RESUMED
         compose.setContent {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.lifecycle.compose.LocalLifecycleOwner provides owner
             ) {
                 PibzuTheme {
-                    VerifiedSession({}, { checks++; check(checks == 1) }) {
+                    VerifiedSession({}, { checks++; check(checks == 1) }, { exits++ }) {
                         androidx.compose.material3.Text("Playing lesson")
                     }
                 }
@@ -69,6 +70,7 @@ class InterfaceTest {
         compose.onNodeWithText("Try Again").assertIsDisplayed()
         compose.onNodeWithText("Playing lesson").assertDoesNotExist()
         org.junit.Assert.assertEquals(2, checks)
+        org.junit.Assert.assertEquals(1, exits)
     }
 
     @Test fun stalledProfileCheckNeverOpensPlayback() {
