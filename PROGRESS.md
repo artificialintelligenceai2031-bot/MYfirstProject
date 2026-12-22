@@ -176,6 +176,13 @@ Live credit data was unavailable. No new paid services were configured.
 - Web build and all 12 Chromium parent tests passed, including duplicate lifecycle events, a failed send followed by same-day recovery and entry into parent controls. Android debug assembly and unit test compilation passed locally. The Android lifecycle test checks that leaving the resumed state triggers one exit callback.
 - Estimate remains 70% complete and 30% remaining. Test forced termination, concurrent playback and poor connectivity on two physical devices. A final upload is best effort. The next successful same-day check from that device recovers its stored total.
 
+## Recovery of acknowledged viewing time
+
+- The API now returns the highest accepted daily total for the reporting source separately from other devices. Android and web restore a stale counter while keeping newer local playback. A delayed browser response cannot recreate a deleted counter or overwrite a different daily source.
+- A Chromium drill with the real local API, temporary SQLite and synthetic identity combined 35 seconds and 25 seconds from two browser contexts. Reopening the first source with two seconds restored its acknowledged 35 seconds and kept playback paused at the shared one-minute limit.
+- Passed 51 backend tests, 41 Firestore emulator checks, 13 Chromium parent tests, the production web build, Android debug assembly and unit test compilation. Updated the API reference. The estimate remains 70% complete and 30% remaining.
+- Recovery requires a same-day server record. Time lost before local persistence or a successful report cannot be recovered from the server. Test physical Android force-stop, concurrent playback and real sign-in before release.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

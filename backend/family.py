@@ -72,7 +72,7 @@ def sync_screen_time(uid: str, data: ScreenTime, user: User, db: DB):
     day = datetime.now(ZoneInfo(profile["settings"]["timezone"])).date().isoformat()
     # Return updated settings before asking a client in a different zone to retry.
     if data.day != day:
-        return {"profile": profile_view(profile), "day": day, "other_ms": None}
+        return {"profile": profile_view(profile), "day": day, "own_ms": None, "other_ms": None}
     record = db.get("screen_time", uid)
     totals = record["totals"] if record and record["day"] == day else {}
     # The request transaction serializes updates. Retries and late reports cannot
@@ -83,8 +83,9 @@ def sync_screen_time(uid: str, data: ScreenTime, user: User, db: DB):
         db.put("screen_time", {"day": day, "totals": totals}, uid)
     elif record and record["day"] != day:
         db.delete("screen_time", uid)
+    own = totals.get(data.source, 0)
     return {"profile": profile_view(profile), "day": day,
-            "other_ms": sum(totals.values()) - totals.get(data.source, 0)}
+            "own_ms": own, "other_ms": sum(totals.values()) - own}
 
 
 @router.put("/profiles/{uid}")

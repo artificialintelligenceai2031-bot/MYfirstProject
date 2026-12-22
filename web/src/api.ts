@@ -129,12 +129,20 @@ export function finishViewing(p:Profile){
 
 export async function syncTime(p:Profile,signal:AbortSignal){
  const report=timeReport(p)
- const result=await request<{profile:Profile,day:string,other_ms:number}>(
+ const result=await request<{profile:Profile,day:string,other_ms:number,own_ms?:number}>(
   timePath(p),report,undefined,'POST',signal)
  if(signal.aborted)throw Error()
+ if(result.profile.id!==p.id)throw Error()
  if(result.profile.settings.timezone===p.settings.timezone){
   if(result.day!==report.day||!Number.isSafeInteger(result.other_ms)||result.other_ms<0)throw Error()
-  shared.set(p,{...report,other_ms:result.other_ms})
+  const acknowledged=result.own_ms??report.elapsed_ms
+  if(!Number.isSafeInteger(acknowledged)||acknowledged<report.elapsed_ms||acknowledged>90000000)throw Error()
+  // Re-read after the request. Never recreate deleted totals or overwrite a newer tab.
+  const key='minutes:'+p.id
+  const [day,seconds,source]=localStorage.getItem(key)?.split('/')||[]
+  if(day!==report.day||source!==report.source)throw Error()
+  if(acknowledged>Number(seconds)*1000)localStorage.setItem(key,[day,acknowledged/1000,source].join('/'))
+  shared.set(p,{...report,elapsed_ms:acknowledged,other_ms:result.other_ms})
   finalReports.delete(p)
  }
  return result.profile

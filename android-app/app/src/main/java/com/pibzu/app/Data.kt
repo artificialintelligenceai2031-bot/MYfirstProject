@@ -49,7 +49,7 @@ data class Video(
 data class Topic(val id: String, val name: String, val active: Boolean = true)
 data class Parent(val uid: String, val adult_verified: Boolean, val consent: Boolean)
 data class ScreenTime(val day: String, val source: String, val elapsed_ms: Long)
-data class SharedTime(val profile: Profile, val day: String, val other_ms: Long?)
+data class SharedTime(val profile: Profile, val day: String, val other_ms: Long?, val own_ms: Long?)
 data class Profile(
     val nickname: String, val age_group: String, val avatar: String,
     val grade: Int?, val languages: List<String>, val topics: List<String>,

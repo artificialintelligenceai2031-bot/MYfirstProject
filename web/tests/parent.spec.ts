@@ -7,7 +7,7 @@ async function selectChild(page:Page,name:string){
  await page.getByRole('button',{name:new RegExp(name)}).click()
 }
 
-async function family(page:Page,denyVideo=false){
+async function prepareFamily(page:Page,denyVideo=false){
  const settings={timezone:'UTC',bedtime:'20:00',wake_time:'07:00',daily_minutes:1,blocked_categories:[] as string[],blocked_creators:[] as string[]}
  const children=['Pia','Sam'].map(id=>({id,nickname:id,avatar:'bee',age_group:'6-8',settings:{...settings}}))
  await page.clock.setFixedTime(new Date('2026-01-02T12:00:00Z'))
@@ -33,12 +33,17 @@ async function family(page:Page,denyVideo=false){
   }
   return route.continue({headers})
  })
+ return children[0].settings
+}
+
+async function family(page:Page,denyVideo=false){
+ const settings=await prepareFamily(page,denyVideo)
  await page.goto('/')
  await selectChild(page,'Pia')
- if(denyVideo)return children[0].settings
+ if(denyVideo)return settings
  await expect(page.locator('video')).toHaveAttribute('src',/^blob:/)
  await expect(page.getByRole('button',{name:'Pause video'})).toBeVisible()
- return children[0].settings
+ return settings
 }
 
 test('refreshing a block stops playback and discards the old feed',async({page})=>{
@@ -230,4 +235,39 @@ test('opening parent controls reports playback before the next periodic check',a
  expect(report.elapsed_ms).toBeGreaterThan(0)
  expect(report.source).toMatch(/^[a-f0-9]{32}$/)
  await expect(page.getByRole('button',{name:'Continue with Google'})).toBeVisible()
+})
+
+test('two browsers retain their shared limit after restoring an older daily counter',async({browser,page})=>{
+ const totals=new Map<string,number>()
+ async function open(view:Page,source:string,seconds:number){
+  const settings=await prepareFamily(view)
+  await view.route('**/api/v1/profiles/Pia/screen-time',async route=>{
+   const sample=route.request().postDataJSON()
+   const own=Math.max(totals.get(sample.source)??0,sample.elapsed_ms)
+   totals.set(sample.source,own)
+   const total=[...totals.values()].reduce((a,b)=>a+b,0)
+   await route.fulfill({json:{
+    day:sample.day,own_ms:own,other_ms:total-own,
+    profile:{id:'Pia',nickname:'Pia',avatar:'bee',age_group:'6-8',settings}
+   }})
+  })
+  await view.goto('/')
+  await view.evaluate(value=>localStorage.setItem('minutes:Pia',value),'2026-01-02/'+seconds+'/'+source)
+  await selectChild(view,'Pia')
+ }
+ const first=await browser.newPage()
+ await open(first,'a'.repeat(32),35)
+ await expect(first.getByRole('button',{name:'Pause video'})).toBeVisible()
+ await first.close({runBeforeUnload:false})
+ await open(page,'b'.repeat(32),25)
+ await expect(page.getByRole('dialog',{name:'Break'})).toBeVisible()
+ const restored=await browser.newPage()
+ try{
+  await open(restored,'a'.repeat(32),2)
+  await expect(restored.getByRole('dialog',{name:'Break'})).toBeVisible()
+  const saved=await restored.evaluate(()=>localStorage.getItem('minutes:Pia'))
+  expect(Number(saved!.split('/')[1])).toBeGreaterThanOrEqual(35)
+  expect(totals.size).toBe(2)
+  expect(await restored.locator('video').evaluate(v=>v.paused)).toBe(true)
+ }finally{await restored.close()}
 })

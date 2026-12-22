@@ -660,10 +660,12 @@ def test_shared_screen_time(client, erase):
     def sync(source, elapsed, date=day):
         return client.post(path, json={"day": date, "source": source * 32, "elapsed_ms": elapsed})
 
-    assert sync("a", 1300).json() == {"profile": profile, "day": day, "other_ms": 0}
+    assert sync("a", 1300).json() == {"profile": profile, "day": day, "own_ms": 1300, "other_ms": 0}
     assert sync("b", 900).json()["other_ms"] == 1300
     assert sync("a", 1300).json()["other_ms"] == 900
-    assert sync("a", 400).json()["other_ms"] == 900
+    restored = sync("a", 400).json()
+    assert restored["own_ms"] == 1300 and restored["other_ms"] == 900
+    assert sync("a", restored["own_ms"]).json() == restored
     assert sync("a", 9000, "2000-01-01").json()["other_ms"] is None
     assert sync("b", 920).json()["other_ms"] == 1300
     for invalid in (-1, 1.5, True, 90_000_001):

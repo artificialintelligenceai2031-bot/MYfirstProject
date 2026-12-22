@@ -172,13 +172,18 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
         }
         val latest = result.profile
         val other = checkNotNull(result.other_ms)
+        val acknowledged = result.own_ms ?: report.elapsed_ms
+        check(acknowledged in report.elapsed_ms..90_000_000L && result.day == report.day)
         check(latest.id == child.id && result.day == day(latest) && other >= 0)
         val rest = totals.withLock {
             if (generation != changed || profile != child || child.id in erasedProfiles) return
-            val local = usage.millis(child.id, result.day) ?: 0L
+            // A restored Room database can lag the server. Keep newer playback recorded in flight.
+            val stored = usage.millis(child.id, result.day) ?: 0L
+            val local = maxOf(stored, acknowledged)
+            if (local > stored) usage.save(Usage(child.id, result.day, local))
             currentCoroutineContext().ensureActive()
             if (generation != changed || profile != child) return
-            shared[child.id] = Checkpoint(report, other)
+            shared[child.id] = Checkpoint(report.copy(elapsed_ms = acknowledged), other)
             latest.settings.restTime() || local + other >= latest.settings.daily_minutes * 60_000L
         }
         if (latest != child) {
