@@ -16,6 +16,7 @@ SCHEMA = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 EXAMPLES = {
     "Profile": dict(nickname="Star", avatar="🐳", age_group="6-8", languages=["en"], topics=["Space"]),
     "Consent": dict(accepted=False),
+    "ScreenTime": dict(day="2026-01-02", source="a"*32, elapsed_ms=15000),
     "SettingsUpdate": dict(profile_id="{{profileId}}", daily_minutes=30, timezone="UTC"),
     "Reaction": dict(reaction="Loved It!"),
     "Bookmark": dict(saved=True),

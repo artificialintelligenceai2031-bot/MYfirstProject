@@ -48,6 +48,8 @@ data class Video(
 )
 data class Topic(val id: String, val name: String, val active: Boolean = true)
 data class Parent(val uid: String, val adult_verified: Boolean, val consent: Boolean)
+data class ScreenTime(val day: String, val source: String, val elapsed_ms: Long)
+data class SharedTime(val profile: Profile, val day: String, val other_ms: Long?)
 data class Profile(
     val nickname: String, val age_group: String, val avatar: String,
     val grade: Int?, val languages: List<String>, val topics: List<String>,
@@ -93,7 +95,8 @@ interface Service {
     @GET("videos/{id}") suspend fun video(@HeaderMap headers: HeadersMap, @Path("id") id: String): Video
     @GET("videos/{id}/comments") suspend fun comments(@HeaderMap headers: HeadersMap, @Path("id") id: String): Page<Comment>
     @GET("me") suspend fun me(@HeaderMap headers: HeadersMap): Parent
-    @GET("profiles/{id}") suspend fun profile(@HeaderMap headers: HeadersMap, @Path("id") id: String): Profile
+    @POST("profiles/{id}/screen-time")
+    suspend fun syncTime(@HeaderMap headers: HeadersMap, @Path("id") id: String, @Body sample: ScreenTime): SharedTime
     @GET("profiles") suspend fun profiles(@HeaderMap headers: HeadersMap, @Query("offset") offset: Int): Page<Profile>
     @POST("profiles") suspend fun create(@HeaderMap headers: HeadersMap, @Body body: Map<String, @JvmSuppressWildcards Any>): Profile
     @POST("account/delete") suspend fun deleteAccount(@HeaderMap headers: HeadersMap): DeletionReceipt

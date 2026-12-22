@@ -45,7 +45,7 @@ export function Family({profile,select}:Props){
  {!configured&&<small>Google sign-in needs Firebase setup on this server. Guest videos are available.</small>}
  <p>Age-appropriate learning · Parent controls</p></>:<>
  <h2>Parent dashboard</h2>
- {!user.adult_verified?<p>Independent adult verification is required before you can set up child profiles.</p>:!user.consent?<><p>For parents or legal guardians only. We store a nickname, age group, preferences, bookmarks and interactions to provide age-appropriate learning. You can withdraw permission or request deletion here.</p><button className="primary" onClick={()=>run(async()=>{await request('/consents',{accepted:true});await load({...user,consent:true})})}>I’m a guardian and consent</button></>:editing===undefined?<>{profiles.map(p=><div className="row" key={p.id}><button className="outline" onClick={()=>select(p)}>{p.avatar} {p.nickname}{p.id===profile?.id&&<Check/>}</button><button onClick={()=>setEditing(p)}>Edit</button></div>)}
+ {!user.adult_verified?<p>Independent adult verification is required before you can set up child profiles.</p>:!user.consent?<><p>For parents or legal guardians only. We store a nickname, age group, preferences, bookmarks and interactions to provide age-appropriate learning. We share daily viewing totals and a random daily ID with Pibzu to apply the limit across devices. You can withdraw permission or request deletion here.</p><button className="primary" onClick={()=>run(async()=>{await request('/consents',{accepted:true});await load({...user,consent:true})})}>I’m a guardian and consent</button></>:editing===undefined?<>{profiles.map(p=><div className="row" key={p.id}><button className="outline" onClick={()=>select(p)}>{p.avatar} {p.nickname}{p.id===profile?.id&&<Check/>}</button><button onClick={()=>setEditing(p)}>Edit</button></div>)}
  <button className="primary" onClick={()=>setEditing(null)}><UserRoundPlus/>Add a profile</button>
  <button onClick={()=>run(async()=>{if(confirm('Withdraw consent and stop child access?')){await request('/consents',{accepted:false});select()}})}>Withdraw consent</button></>:
  <form onSubmit={e=>{
@@ -65,7 +65,7 @@ export function Family({profile,select}:Props){
  <label>Daily minutes<input type="number" min="0" max="1440" name="minutes" required defaultValue={settings?.daily_minutes??30}/></label>
  <div className="row"><label>Bedtime<input type="time" name="bed" required defaultValue={settings?.bedtime||'20:00'}/></label>
  <label>Wake up<input name="wake" type="time" required defaultValue={settings?.wake_time||'07:00'}/></label></div>
- <small>{settings?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone} · Timer for this browser</small>
+ <small>{settings?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone} · Shared across devices</small>
  <label>Video languages<select required multiple name="languages" defaultValue={editing?.languages||['en']}>{languages.map(l=><option value={l.id} key={l.id}>{l.name}</option>)}</select></label>
  <label>Favourite topics<select multiple name="topics" defaultValue={editing?.topics}>{options.map(c=><option key={c.id}>{c.name}</option>)}</select></label>
  <label>Blocked topics<select multiple name="blocked" defaultValue={settings?.blocked_categories}>{options.map(c=><option key={c.id}>{c.name}</option>)}</select></label>

@@ -1,5 +1,7 @@
 """Adult-only management and child-scoped interactions."""
 import hashlib
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import re
 from typing import Literal
 
@@ -7,7 +9,7 @@ from fastapi import APIRouter, Request
 
 from access import DB, Paging, User, intended_id, settings
 from catalog import active_profile, allowed_catalog, eligible, owned_profile, require_visible, urls
-from models import Bookmark, Comment, Consent, Profile, Reaction, Report, Settings, SettingsUpdate
+from models import Bookmark, Comment, Consent, Profile, Reaction, Report, ScreenTime, Settings, SettingsUpdate
 from storage import check, now
 
 router = APIRouter()
@@ -64,6 +66,27 @@ def get_profile(uid: str, user: User, db: DB):
     return profile_view(owned_profile(db, user, uid))
 
 
+@router.post("/profiles/{uid}/screen-time")
+def sync_screen_time(uid: str, data: ScreenTime, user: User, db: DB):
+    profile = owned_profile(db, user, uid)
+    day = datetime.now(ZoneInfo(profile["settings"]["timezone"])).date().isoformat()
+    # Return updated settings before asking a client in a different zone to retry.
+    if data.day != day:
+        return {"profile": profile_view(profile), "day": day, "other_ms": None}
+    record = db.get("screen_time", uid)
+    totals = record["totals"] if record and record["day"] == day else {}
+    # The request transaction serializes updates. Retries and late reports cannot
+    # double-count playback or decrease a device's contribution.
+    if data.elapsed_ms > totals.get(data.source, 0):
+        check(data.source in totals or len(totals) < 128, "Too many playback sources", 409)
+        totals[data.source] = data.elapsed_ms
+        db.put("screen_time", {"day": day, "totals": totals}, uid)
+    elif record and record["day"] != day:
+        db.delete("screen_time", uid)
+    return {"profile": profile_view(profile), "day": day,
+            "other_ms": sum(totals.values()) - totals.get(data.source, 0)}
+
+
 @router.put("/profiles/{uid}")
 def update_profile(uid: str, data: Profile, user: User, db: DB):
     row = owned_profile(db, user, uid, write=True)
@@ -87,6 +110,7 @@ def erase_profile(db, uid):
     for record in db.rows("request_keys", target=uid):
         db.put("request_keys", {"owner": record["owner"], "deleted": True,
                                 "created_at": record["created_at"]}, record["id"])
+    db.delete("screen_time", uid)
     db.delete("child_profiles", uid)
 
 

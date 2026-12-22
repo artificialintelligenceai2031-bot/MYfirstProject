@@ -93,14 +93,39 @@ export function useAsset(url?:string,profile?:Profile,onFailure?:(reason:MediaFa
  },[url,profile,onFailure,caption])
  return !url?undefined:!profile&&!caption?mediaPath(url):asset?.url===url?asset?.src:undefined
 }
-export function allowance(p:Profile,increment=0){
- const {timezone,bedtime,wake_time,daily_minutes}=p.settings
+const shared=new WeakMap<Profile,{day:string,other_ms:number}>()
+
+function viewingClock(p:Profile,increment=0){
+
+ const {timezone}=p.settings
  const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:timezone,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date())
  const [day,current]=clock.split(' ')
  const key='minutes:'+p.id
- const [saved,seconds]=localStorage.getItem(key)?.split('/')||[]
+ const [saved,seconds,id]=localStorage.getItem(key)?.split('/')||[]
  const count=(saved===day?Number(seconds):0)+increment
- if(increment)localStorage.setItem(key,day+'/'+count)
+ const source=saved===day&&id?id:crypto.randomUUID().replaceAll('-','')
+ if(increment||saved!==day||!id)localStorage.setItem(key,[day,count,source].join('/'))
+ return {day,current,count,source}
+}
+
+export async function syncTime(p:Profile,signal:AbortSignal){
+ const {day,count,source}=viewingClock(p)
+ const result=await request<{profile:Profile,day:string,other_ms:number}>(
+  '/profiles/'+encodeURIComponent(p.id)+'/screen-time',
+  {day,source,elapsed_ms:Math.floor(count*1000)},undefined,'POST',signal)
+ if(signal.aborted)throw Error()
+ if(result.profile.settings.timezone===p.settings.timezone){
+  if(result.day!==day||!Number.isSafeInteger(result.other_ms)||result.other_ms<0)throw Error()
+  shared.set(p,{day,other_ms:result.other_ms})
+ }
+ return result.profile
+}
+
+export function allowance(p:Profile,increment=0){
+ const {bedtime,wake_time,daily_minutes}=p.settings
+ const {day,current,count}=viewingClock(p,increment)
+ const remote=shared.get(p)
+ const extra=remote?.day===day?remote.other_ms/1000:0
  const night=bedtime>wake_time?current>=bedtime||current<wake_time:current>=bedtime&&current<wake_time
- return !night && count<daily_minutes*60
+ return !night && count+extra<daily_minutes*60
 }

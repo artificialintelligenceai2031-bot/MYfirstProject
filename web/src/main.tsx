@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {Heart,Bookmark,Ellipsis,Search,ChevronDown,ChevronRight,BookOpen,Compass,House,UserRound,LockKeyhole,Flag,X,Sparkles,Play,Check,Share2,ArrowRight,Lightbulb,ListVideo,MessageCircle,ShieldCheck,Sun,Globe} from 'lucide-react'
 import {Family} from './family'
 import {Player,time} from './Player'
-import {useAsset,request,type Page,type Video,type Profile,type Config,type Label} from './api'
+import {useAsset,request,syncTime,type Page,type Video,type Profile,type Config,type Label} from './api'
 import '@fontsource-variable/nunito'
 import './style.css'
 
@@ -83,7 +83,7 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
     if(!done&&pending===controller){pending=undefined;setAccess('denied')}
    },8000)
    try{
-    const latest=await request<Profile>('/profiles/'+encodeURIComponent(profile.id),undefined,undefined,'GET',controller.signal)
+    const latest=await syncTime(profile,controller.signal)
     if(done||controller.signal.aborted)return
     if(latest.id!==profile.id||!latest.settings)throw Error()
     const fields=Object.keys(profile).concat(Object.keys(profile.settings)).sort()

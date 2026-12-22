@@ -10,7 +10,7 @@ Signing in with Google identifies an account. We separately verify the adult and
 
 ## Before choosing
 
-Read the [Privacy Policy](privacy.md) and [Data Deletion Policy](data-deletion.md). A profile lets us use the child's nickname, cartoon avatar, age band, chosen languages, optional grade, topics, saved videos, reactions and parent controls for viewing and learning. Moderators may review safety reports and allowed comments. We do not sell this information or send child profiles to video generators.
+Read the [Privacy Policy](privacy.md) and [Data Deletion Policy](data-deletion.md). A profile lets us use the child's nickname, cartoon avatar, age band, chosen languages, optional grade, topics, saved videos, reactions and parent controls for viewing and learning. To apply a shared limit, devices send daily viewing totals and a random daily ID for the selected profile. Moderators may review safety reports and allowed comments. We do not sell this information or send child profiles to video generators.
 
 The adult should choose **Allow** or **Decline** freely. We keep the notice version, time, account reference and decision. Declining keeps child profiles unavailable. Optional sharing, comments and autoplay should stay off unless separately enabled and allowed in the child's region and age band. We ask again before materially changing the authorized purposes.
 

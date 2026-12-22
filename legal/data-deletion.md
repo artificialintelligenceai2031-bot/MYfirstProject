@@ -14,7 +14,7 @@ We acknowledge the request, verify authority, restrict further use, remove cover
 
 | Record | Intended outcome |
 | --- | --- |
-| Profile, settings, saves, reactions, linked comments and activity | Remove from active systems within [PROFILE REMOVAL PERIOD] |
+| Profile, settings, saves, reactions, linked comments, daily viewing totals, associated device IDs and activity | Remove from active systems within [PROFILE REMOVAL PERIOD] |
 | Entire account | Remove all linked profiles and service account records, revoke sessions and remove the Firebase identity within [ACCOUNT REMOVAL PERIOD]. Your underlying Google account is separate |
 | Uploaded material | Stop publication, cancel pending jobs and clear linked assets, derived copies and distribution caches within [MEDIA REMOVAL PERIOD], subject to valid rights or evidence obligations |
 | Consent records, safety reports, abuse prevention and legal records | Restrict access, minimize links to people and retain only for the documented purpose and [EXCEPTION PERIOD] or a specific legal hold |

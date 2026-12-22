@@ -123,7 +123,7 @@ fun ParentDashboard(vm: Family, done: () -> Unit) {
             }
             !account.consent -> {
                 Text("Parental consent",style = MaterialTheme.typography.titleLarge)
-                Text("Pibzu uses a nickname, age band, avatar, learning preferences and optional grade to tailor videos. We keep saved videos, safe reactions, comments and settings with the profile. Viewing time is stored on this device.")
+                Text("Pibzu uses a nickname, age band, avatar, learning preferences and optional grade to tailor videos. We keep saved videos, safe reactions, comments and settings with the profile. We share daily viewing totals and a random daily ID with Pibzu to apply the limit across devices.")
                 Text("You can withdraw consent and delete data here. Do not enter a child's real name, school, address or contact details.")
                 ToggleConsent { vm.perform {
                     vm.api.post(vm.adult(),"consents",mapOf("accepted" to true))

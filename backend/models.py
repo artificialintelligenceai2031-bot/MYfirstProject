@@ -25,6 +25,12 @@ class Profile(Model):
     topics: list[Label] = Field(default=[], max_length=100)
 
 
+class ScreenTime(Model):
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    source: str = Field(pattern=r"^[a-f0-9]{32}$")
+    elapsed_ms: int = Field(strict=True, ge=0, le=90_000_000)
+
+
 class Settings(Model):
     daily_minutes: int = Field(30, ge=0, le=1440)
     bedtime: Clock = "20:00"

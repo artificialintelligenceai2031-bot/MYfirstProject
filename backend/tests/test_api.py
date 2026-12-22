@@ -646,3 +646,43 @@ def test_restore_drill(client, tmp_path, capsys):
     refresh()
     output = capsys.readouterr().out
     assert all(secret not in output for secret in (pid, "Pibu", "family", "moon"))
+
+
+@pytest.mark.parametrize("erase", ["profile", "account"])
+def test_shared_screen_time(client, erase):
+    sign_in("family")
+    client.post("consents", json={"accepted": True})
+    profile = client.post("profiles", json={"nickname":"Pia","age_group":"6-8","avatar":"bee"}).json()
+    pid = profile["id"]
+    path = f"profiles/{pid}/screen-time"
+    day = datetime.now(timezone.utc).date().isoformat()
+
+    def sync(source, elapsed, date=day):
+        return client.post(path, json={"day": date, "source": source * 32, "elapsed_ms": elapsed})
+
+    assert sync("a", 1300).json() == {"profile": profile, "day": day, "other_ms": 0}
+    assert sync("b", 900).json()["other_ms"] == 1300
+    assert sync("a", 1300).json()["other_ms"] == 900
+    assert sync("a", 400).json()["other_ms"] == 900
+    assert sync("a", 9000, "2000-01-01").json()["other_ms"] is None
+    assert sync("b", 920).json()["other_ms"] == 1300
+    for invalid in (-1, 1.5, True, 90_000_001):
+        assert sync("a", invalid).status_code == 422
+    sign_in("stranger")
+    client.post("consents", json={"accepted": True})
+    assert sync("a", 5000).status_code == 404
+    sign_in("family")
+    client.post("consents", json={"accepted": False})
+    assert sync("a", 5000).status_code == 403
+    client.post("consents", json={"accepted": True})
+    with unit() as db:
+        row = db.get("screen_time", pid)
+        assert row["totals"] == {"a"*32: 1300, "b"*32: 920}
+        db.put("screen_time", {**row, "day": "2000-01-01"})
+    assert sync("b", 1).json()["other_ms"] == 0
+    if erase == "profile":
+        assert client.delete(f"profiles/{pid}").status_code == 200
+    else:
+        assert client.post("account/delete", json={}).status_code == 200
+    with unit() as db:
+        assert db.get("screen_time", pid) is None

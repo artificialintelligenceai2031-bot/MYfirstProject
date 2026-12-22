@@ -118,14 +118,41 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
     }
     suspend fun headers() = repo.headers(profile)
     suspend fun adult() = repo.headers(parent = true)
+    private fun sourceKey(id: String) = stringPreferencesKey("time_source_$id")
+    private val shared = mutableMapOf<String, Pair<String, Long>>()
+    private fun otherMillis(id: String, date: String) = shared[id]?.takeIf { it.first == date }?.second ?: 0L
+
+    private suspend fun sample(child: Profile) = totals.withLock {
+        check(child.id !in erasedProfiles)
+        val date = day(child)
+        val key = sourceKey(child.id)
+        val stored = prefs.data.first()[key]
+        val source = if (stored != null && stored.startsWith("$date/")) stored.substringAfter('/')
+        else java.util.UUID.randomUUID().toString().replace("-", "").also { value ->
+            prefs.edit { it[key] = "$date/$value" }
+        }
+        ScreenTime(date, source, usage.millis(child.id, date) ?: 0L)
+    }
+
     suspend fun refreshChild(child: Profile) {
         val generation = changed
-        val latest = api.profile(adult(), child.id)
-        check(latest.id == child.id)
-        val elapsed = today(latest)
-        val rest = latest.settings.restTime() || elapsed >= latest.settings.daily_minutes * 60
-        currentCoroutineContext().ensureActive()
-        if (generation != changed || profile != child) return
+        val headers = adult()
+        var result = api.syncTime(headers, child.id, sample(child))
+        check(result.profile.id == child.id)
+        if (result.other_ms == null && result.profile.settings.timezone != child.settings.timezone) {
+            result = api.syncTime(headers, child.id, sample(result.profile))
+        }
+        val latest = result.profile
+        val other = checkNotNull(result.other_ms)
+        check(latest.id == child.id && result.day == day(latest) && other >= 0)
+        val rest = totals.withLock {
+            if (generation != changed || profile != child || child.id in erasedProfiles) return
+            val local = usage.millis(child.id, result.day) ?: 0L
+            currentCoroutineContext().ensureActive()
+            if (generation != changed || profile != child) return
+            shared[child.id] = result.day to other
+            latest.settings.restTime() || local + other >= latest.settings.daily_minutes * 60_000L
+        }
         if (latest != child) {
             saved = emptyMap()
             profile = latest
@@ -175,6 +202,8 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
         api.delete(adult(), id)
         totals.withLock {
             erasedProfiles.add(id)
+            shared.remove(id)
+            prefs.edit { it.remove(sourceKey(id)) }
             usage.remove(id)
         }
         if (id == profile?.id) switch(null)
@@ -186,6 +215,8 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
         try {
             totals.withLock {
                 erasedProfiles.addAll(ids)
+                ids.forEach { shared.remove(it) }
+                prefs.edit { values -> ids.forEach { values.remove(sourceKey(it)) } }
                 ids.chunked(200).forEach { usage.removeProfiles(it) }
             }
         } finally {
@@ -194,7 +225,8 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
     }
     private fun day(p: Profile) = LocalDate.now(ZoneId.of(p.settings.timezone)).toString()
     suspend fun today(p: Profile) = totals.withLock {
-        ((usage.millis(p.id, day(p)) ?: 0L) / 1000).toInt()
+        val date = day(p)
+        (((usage.millis(p.id, date) ?: 0L) + otherMillis(p.id, date)) / 1000).toInt()
     }
 
     // Finish the last partial interval even when a swipe cancels the movie composition.
@@ -221,7 +253,7 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
                 total = (usage.millis(p.id, date) ?: 0L) + delta
                 if (delta > 0) usage.save(Usage(p.id, date, total))
             }
-            if (profile == p) breakTime = p.settings.restTime() || total >= p.settings.daily_minutes * 60_000L
+            if (profile == p) breakTime = p.settings.restTime() || total + otherMillis(p.id, day(p)) >= p.settings.daily_minutes * 60_000L
         }
     }
     suspend fun begin(v: Video): Boolean {

@@ -25,6 +25,7 @@ Every record carries a string id. The following describes implemented data, incl
 | Collections | Record contents and lookup fields |
 | --- | --- |
 | users, parental_consents | Firebase UID key, verification flag or consent decision, timestamp and policy version |
+| screen_time | Profile ID key, current reported day and cumulative milliseconds by random daily source. Replaced or cleared on the next valid day’s sync and removed with the profile. Inactive profiles retain their last report pending a retention policy. |
 | child_profiles | Owner UID, nickname, avatar, age group, optional grade, languages, topics and nested parental settings |
 | creators, teachers | Registration, country, status and review decision keyed by UID |
 | video_assets, videos | Upload owner, byte offsets and type. Video creator_id, status, approved_by, publication times, asset reference, metadata and optional quiz |

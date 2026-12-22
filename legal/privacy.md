@@ -17,6 +17,7 @@ You can watch a few videos without telling us your name. Ask a parent before mak
 | An adult signs in | Google account information available to Firebase Authentication, a service identifier, sign-in time, authorization status and role | Authenticate the adult and restrict access |
 | A guardian verifies and consents | Verification outcome, policy version, choice and time, linked to the adult's account | Verify authority, record permission and respond to rights requests |
 | A family creates a profile | Nickname, cartoon avatar, age band, optional grade, languages, topics, bedtime, viewing limits and restrictions | Choose suitable lessons and apply parent settings |
+| A child profile plays videos | Profile reference, calendar day, daily viewing totals and random IDs generated for each profile and device each day | Combine viewing time across devices and apply the family limit |
 | You use profile features | Saved video IDs, reactions, permitted comments, viewing controls and reports | Remember choices, enforce family limits and assess safety |
 | A creator or teacher applies or uploads | Public display name, country, adult status, application, media, educational metadata, production evidence, rights and moderation decisions | Check eligibility, review submissions, publish approved work and resolve disputes |
 | Someone contacts us | The message, requested remedy, necessary contact details and decision history | Investigate concerns, protect users, fulfill legal duties and provide redress |

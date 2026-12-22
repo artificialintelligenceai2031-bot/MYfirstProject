@@ -16,7 +16,11 @@ The service needs an independent verification process and protected records. An 
 
 In isolated staging, start a child video on the web and hide the tab. Withdraw consent on a second device, then return to the tab on a slow connection. Confirm the video stays hidden and paused while the request runs. A denial or an eight-second timeout should remove the player and leave the parent area accessible. Repeat with a quiz open and after visiting the parent area. With consent intact, confirm that newly blocked categories disappear.
 
-A continuously visible viewer polls every 15 seconds. Record the actual delay before access stops. Polling cannot guarantee instant revocation, and daily viewing totals remain local to each device.
+A continuously visible viewer polls every 15 seconds. Record the actual delay before access stops. Polling cannot guarantee instant revocation.
+
+For the shared timer, select one synthetic profile on Android and web and set a one-minute limit. Play for 35 seconds on Android and wait for a successful sync. Confirm the web player reaches a break after the remaining allowance. Reverse the order, repeat with simultaneous playback, drop a response, cross midnight in the profile time zone and verify a sibling keeps a separate allowance. Verify deletion removes the server record and local source key.
+
+The clients add the last reported time from other devices to their local count. Each active device contributes its own viewing time. Concurrent sessions may exceed the limit between checks. Closing a player before a sync can leave the last interval unreported until that device reconnects on the same day. These counters depend on participating clients and accurate clocks. Validate consent for this processing, update the notice version and obtain renewed authorization where required before any live rollout.
 
 ## Review a submission
 

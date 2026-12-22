@@ -1612,6 +1612,68 @@
           ]
         },
         {
+          "name": "POST profiles/{uid}/screen-time",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profiles/{{profileId}}/screen-time",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profiles",
+                "{{profileId}}",
+                "screen-time"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "X-Firebase-AppCheck",
+                "value": "{{appCheck}}",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Sync Screen Time",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{firebaseToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"day\": \"2026-01-02\",\n  \"source\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"elapsed_ms\": 15000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowStudioRequests') !== 'yes') { pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "PUT parent/settings",
           "request": {
             "method": "PUT",

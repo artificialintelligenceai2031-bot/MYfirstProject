@@ -20,8 +20,8 @@ async function family(page:Page,denyVideo=false){
  await page.route('**/api/v1/**',async route=>{
   const path=new URL(route.request().url()).pathname
   if(path.endsWith('/profiles'))return route.fulfill({json:{items:children,total:2}})
-  const child=children.find(c=>path.endsWith('/profiles/'+c.id))
-  if(child)return route.fulfill({json:child})
+  const child=children.find(c=>path.endsWith('/profiles/'+c.id+'/screen-time'))
+  if(child)return route.fulfill({json:{profile:child,day:'2026-01-02',other_ms:0}})
   const headers=route.request().headers()
   const active=children.find(c=>c.id===headers['x-profile-id'])
   delete headers['x-profile-id']
@@ -73,7 +73,7 @@ test('bedtime interrupts playback',async({page})=>{
 
 test('loss of consent closes playback instead of falling back to guest',async({page})=>{
  await family(page)
- await page.route('**/api/v1/profiles/Pia',route=>route.fulfill({status:403}))
+ await page.route('**/api/v1/profiles/Pia/screen-time',route=>route.fulfill({status:403}))
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
  await expect(page.getByText('Ask a parent to check your profile.')).toBeVisible()
  await expect(page.locator('video')).toHaveCount(0)
@@ -122,7 +122,7 @@ test('returning to a child session conceals cached content until verified',async
  const original=await video.elementHandle()
  let release!:()=>void
  const gate=new Promise<void>(resolve=>{release=resolve})
- await page.route('**/api/v1/profiles/Pia',async route=>{
+ await page.route('**/api/v1/profiles/Pia/screen-time',async route=>{
   await gate
   await route.fallback()
  })
@@ -143,7 +143,7 @@ test('a denied resume closes a cached quiz and leaves parent access available',a
  await expect(quiz).toBeVisible()
  await visibility(page,true)
  await expect(quiz).toBeHidden()
- await page.route('**/api/v1/profiles/Pia',route=>route.fulfill({status:403}))
+ await page.route('**/api/v1/profiles/Pia/screen-time',route=>route.fulfill({status:403}))
  await visibility(page,false)
  await expect(page.getByText('Ask a parent to check your profile.')).toBeVisible()
  await expect(quiz).toBeHidden()
@@ -159,11 +159,11 @@ test('a stalled check after leaving the parent area closes child playback',async
  await page.getByRole('button',{name:'Parent area'}).click()
  let release!:()=>void
  const gate=new Promise<void>(resolve=>{release=resolve})
- await page.route('**/api/v1/profiles/Pia',async route=>{
+ await page.route('**/api/v1/profiles/Pia/screen-time',async route=>{
   await gate
   await route.fallback()
  })
- const request=page.waitForRequest('**/api/v1/profiles/Pia')
+ const request=page.waitForRequest('**/api/v1/profiles/Pia/screen-time')
  await page.getByRole('button',{name:'Close',exact:true}).click()
  await request
  await expect(page.locator('video')).toBeHidden()
@@ -171,4 +171,27 @@ test('a stalled check after leaving the parent area closes child playback',async
  release()
  await expect(page.getByText('Ask a parent to check your profile.')).toBeVisible()
  await expect(page.locator('video')).toHaveCount(0)
+})
+
+test('time from another device stops playback without adding it to local reports',async({page})=>{
+ await family(page)
+ const local=await page.evaluate(()=>localStorage.getItem('minutes:Pia'))
+ const source=local!.split('/')[2]
+ expect(source).toMatch(/^[a-f0-9]{32}$/)
+ await page.evaluate(id=>localStorage.setItem('minutes:Pia','2026-01-02/30/'+id),source)
+ let sample
+ await page.route('**/api/v1/profiles/Pia/screen-time',async route=>{
+  sample=route.request().postDataJSON()
+  await route.fulfill({json:{
+   day:'2026-01-02',other_ms:30000,
+   profile:{id:'Pia',nickname:'Pia',avatar:'bee',age_group:'6-8',settings:{
+    timezone:'UTC',bedtime:'20:00',wake_time:'07:00',daily_minutes:1,blocked_categories:[],blocked_creators:[]
+   }}
+  }})
+ })
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await expect(page.getByRole('dialog',{name:'Break'})).toBeVisible()
+ expect(sample).toEqual({day:'2026-01-02',source,elapsed_ms:expect.any(Number)})
+ expect(await page.locator('video').evaluate(v=>v.paused)).toBe(true)
+ expect(await page.evaluate(()=>Number(localStorage.getItem('minutes:Pia')!.split('/')[1]))).toBeLessThan(60)
 })

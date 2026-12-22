@@ -163,6 +163,13 @@ Live credit data was unavailable. No new paid services were configured.
 - Production web build passed. All 27 Chromium tests passed, including delayed verification, withdrawal with a quiz open, timeout after parent access, full-screen scrolling, adaptive playback and caption recovery. The tests used simulated account responses and local media.
 - Estimate remains 69% complete and 31% remaining. Follow documentation/safeguarding.md for a two-device staging check. Foreground sessions still poll every 15 seconds and daily totals are device-local.
 
+## Shared daily viewing limit checkpoint
+
+- Android and web now exchange cumulative local milliseconds at the existing child verification interval. The API authenticates ownership and consent, checks the configured calendar day, and returns the total from other sources. Retries and out-of-order updates cannot add the same interval twice. Profile and account erasure remove the server record. No video identifiers are sent with time reports.
+- Updated the Postman collection, parent notices, privacy drafts and staging procedure. Use the matching backend and clients together. Verify notice versioning and authorization before enabling this with real families.
+- Passed 51 backend tests and 41 Firestore emulator checks, the web production build, 28 Chromium tests and a focused repeat with 30 seconds each from two sources. Local Android debug assembly and test compilation passed. The Maven mirror returned HTTP 403 for Robolectric's native runtime during local test execution. Check the Android job on GitHub.
+- Planning estimate is 70% complete and 30% remaining. Validate two physical devices, simultaneous playback, late or missing final reports, clock changes and offline recovery. The shared limit is approximate between reports. Review the last retained day for inactive profiles and measure database costs before rollout.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.
