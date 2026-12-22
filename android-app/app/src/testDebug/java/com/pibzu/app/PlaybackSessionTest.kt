@@ -46,21 +46,26 @@ class PlaybackSessionTest {
     @Test fun briefBufferingDoesNotFlashOrCarryOverToTheNextClip() {
         var clip by mutableIntStateOf(1)
         var buffering by mutableStateOf(true)
-        compose.mainClock.autoAdvance = false
         compose.setContent {
             key(clip) {
+                androidx.compose.material3.Text("Clip $clip")
                 if (buffering) DelayedBuffering { androidx.compose.material3.Text("Loading") }
             }
         }
+        compose.mainClock.autoAdvance = false
         compose.mainClock.advanceTimeBy(200)
         compose.onNodeWithText("Loading").assertDoesNotExist()
-        clip++
+        // Let Compose apply the page change before measuring the new timer.
+        compose.mainClock.autoAdvance = true
+        compose.runOnIdle { clip++ }
+        compose.onNodeWithText("Clip 2").assertExists()
+        compose.mainClock.autoAdvance = false
         compose.mainClock.advanceTimeBy(200)
         compose.onNodeWithText("Loading").assertDoesNotExist()
         compose.mainClock.advanceTimeBy(200)
+        compose.mainClock.autoAdvance = true
         compose.onNodeWithText("Loading").assertExists()
-        buffering = false
-        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle { buffering = false }
         compose.onNodeWithText("Loading").assertDoesNotExist()
     }
 
