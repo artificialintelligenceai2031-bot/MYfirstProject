@@ -13,7 +13,7 @@ import creator
 import family
 import media
 from access import DB, Paging, User, settings
-from catalog import CONTENT, bundled_order, active_profile, allowed_catalog, eligible, initialize, require_visible, urls
+from catalog import CONTENT, bundled_order, active_profile, allowed_catalog, eligible, initialize, require_visible, urgent_hold, urls
 from storage import check
 
 
@@ -132,6 +132,8 @@ def asset(uid: str, filename: str, request: Request, user: User, db: DB):
         require_visible(db, uid, active_profile(db, request, user))
     elif owner and row["status"] in {"AI_REVIEW", "HUMAN_REVIEW", "APPROVED", "SCHEDULED"}:
         user.creator(db)
+        # A rescan can change the workflow state before the incident is closed.
+        check(not urgent_hold(db, uid), "Video unavailable", 404)
     elif not (user.reviewer and not owner):
         require_visible(db, uid)
     if row.get("bundled"):

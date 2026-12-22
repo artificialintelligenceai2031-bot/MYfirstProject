@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Request
 
 from access import DB, Paging, User, intended_id, settings
-from catalog import allowed_catalog, urls
+from catalog import allowed_catalog, urgent_hold, urls
 from creator import schedule
 from models import Catalog, Config, Decision, Job, JobStatus, Schedule
 from storage import check, now
@@ -94,6 +94,14 @@ def comment_decision(uid: str, action: Literal["approve","reject"], user: User, 
 def resolve(uid: str, user: User, db: DB):
     check(user.reviewer)
     row = db.get("reports", uid, True)
+    video = db.get("videos", row["video_id"])
+    if video is None:
+        # Safety records can outlive the account and its video metadata.
+        check(user.admin, "Administrator review required for deleted content")
+    else:
+        check(video["creator_id"] != user.uid, "Independent incident review required")
+    if row["status"] == "RESOLVED":
+        return row
     db.audit(user.uid, "report.resolve", uid)
     return db.put("reports", {**row, "status": "RESOLVED"})
 
@@ -136,7 +144,7 @@ def moderate(uid, request, user, db, action, data):
         check(status == "HUMAN_REVIEW" and (row.get("asset_key") or row.get("bundled")),
               "Complete automated review first", 409)
         verified_source(db, row)
-        check(not any(r["urgent"] and r["status"] == "OPEN" for r in db.rows("reports", video_id=uid)),
+        check(not urgent_hold(db, uid),
               "Resolve open safety incidents before approval", 409)
         row.update(approved_by=user.uid, approved_at=now())
     if action == "remove":

@@ -1,4 +1,5 @@
 """Exercise real routes + local persistence. Only verifier outputs are injected in unit tests."""
+import json
 import os
 import subprocess
 import uuid
@@ -11,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import media
+import reviewer
 import storage
 from access import Principal, identity
 from main import app, hits
@@ -156,6 +158,16 @@ def test_configuration_and_alerts(client):
     assert client.get("admin/audit_logs").json()["total"] >= 6
 
 
+def test_retained_report_after_video_deletion(client):
+    with unit() as db:
+        incident = db.put("reports", {"video_id": "deleted", "urgent": True, "status": "OPEN"})
+    route = f"admin/reports/{incident['id']}/resolve"
+    sign_in("review", "moderator")
+    assert client.post(route, json={}).status_code == 403
+    sign_in("lead", "admin")
+    assert client.post(route, json={}).json()["status"] == "RESOLVED"
+
+
 def test_ambiguous_media_profiles(client):
     video = client.get("videos/moon").json()
     sign_in("review", "moderator")
@@ -237,8 +249,45 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     assert client.get(response["video_url"]).status_code == 404
     sign_in("review","admin")
     assert client.post("admin/"+url+"/approve", json={}).status_code == 409
-    monkeypatch.setattr(media,"_review",lambda *_:True)
-    response = client.post("admin/"+url+"/retry",json={}).json()
+    # Exercise the signed HTTP exchange with the in-process reviewer. Only
+    # scanner and model I/O are simulated. FFmpeg still processes the upload.
+    monkeypatch.delenv("PIBZU_REVIEW_AUDIENCE", raising=False)
+    monkeypatch.setenv("PIBZU_REVIEW_SECRET", "local-test-secret-" * 2)
+    monkeypatch.setenv("PIBZU_REVIEW_URL", "https://review.test/inspect")
+    monkeypatch.setenv("PIBZU_REVIEW_PROJECT", "test-project")
+    monkeypatch.setenv("PIBZU_REVIEW_REGION", "global")
+    monkeypatch.setenv("PIBZU_REVIEW_MODEL", "test-model")
+    calls = []
+
+    def scan(paths):
+        assert paths["video"].read_bytes() == raw
+        assert paths["subtitle"].read_bytes() == captions
+        calls.append("scan")
+        return len(calls) > 1
+
+    def assess(endpoint, body):
+        calls.append("model")
+        assert any("WEBVTT" in p.get("text", "") for p in body["contents"][0]["parts"])
+        result = dict.fromkeys(reviewer.MODEL_CHECKS, True)
+        result.update(speech_summary="None", ocr_summary="Science")
+        return {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(result)}]}}]}
+
+    def rescan():
+        with TestClient(reviewer.app) as service, monkeypatch.context() as patch:
+            def local_stream(method, url, *, timeout, **kwargs):
+                return service.stream(method, url, **kwargs)
+
+            patch.setattr(media.httpx, "stream", local_stream)
+            patch.setattr(reviewer, "_clean", scan)
+            patch.setattr(reviewer, "_model_request", assess)
+            return client.post("admin/"+url+"/retry", json={}).json()
+
+    assert rescan()["status"] == "QUARANTINED"
+    assert calls == ["scan"]
+    assert client.get(response["video_url"]).status_code == 404
+    assert client.post("admin/"+url+"/approve", json={}).status_code == 409
+    response = rescan()
+    assert calls == ["scan", "scan", "model"]
     assert response["status"] == "HUMAN_REVIEW"
     links = streaming_links(client, response)
     sign_in("author")
@@ -274,7 +323,30 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     check_media(client, links, 404)
     sign_in("review", "admin")
     check_media(client, links, 206)
+    incident = client.get("admin/reports?status=OPEN").json()["items"][0]
+    assert incident["video_id"] == vid and incident["urgent"]
+    resolve = f"admin/reports/{incident['id']}/resolve"
+    for role in ("moderator", "admin"):
+        sign_in("author", role)
+        assert client.post(resolve, json={}).status_code == 403
+    sign_in("review", "admin")
+    assert client.get("admin/reports?status=OPEN").json()["total"] == 1
+    # A fresh scan must not restore the creator's private preview during a hold.
+    assert rescan()["status"] == "HUMAN_REVIEW"
+    assert client.post("admin/"+url+"/approve", json={}).status_code == 409
+    check_media(client, links, 206)
+    sign_in("author", "admin")
+    check_media(client, links, 404)
+    sign_in("review", "admin")
     assert client.post("admin/"+url+"/remove", json={}).status_code == 200
+    sign_in("independent", "moderator")
+    assert client.post(resolve, json={}).json()["status"] == "RESOLVED"
+    assert client.post(resolve, json={}).json()["status"] == "RESOLVED"
+    with unit() as db:
+        events = [e for e in db.rows("audit_logs", action="report.resolve") if e["target"] == incident["id"]]
+        assert [e["actor"] for e in events] == ["independent"]
+    sign_in("review", "admin")
+    assert client.post("admin/"+url+"/retry", json={}).status_code == 409
     check_media(client, links, 404)
     sign_in("author")
     check_media(client, links, 404)

@@ -74,6 +74,10 @@ def eligible(video, allowed, profile=None):
     return video["age_group"] == "all"
 
 
+def urgent_hold(db, uid):
+    return any(r["urgent"] and r["status"] == "OPEN" for r in db.rows("reports", video_id=uid))
+
+
 def require_visible(db, uid, profile=None):
     check(not settings(db)["maintenance"], "We'll be back soon", 503)
     row = db.get("videos", uid)

@@ -125,6 +125,13 @@ Live credit data was unavailable. No new paid services were configured.
 - Avoided redundant caption downloads from immediately discarded player mounts. The web production build and all 21 local Chromium tests passed, including temporary network recovery, four access and removal cases, parental restrictions, swipe navigation and replay. Added the browser suite to the existing GitHub web job.
 - Planning estimate remains 67% complete and 33% remaining. These checks use simulated HTTP responses. Physical Android verification and real end-to-end moderation and consent testing are still pending. No paid services were activated.
 
+## Independent incident review and emergency removal
+
+- GitHub checks passed for 42798b1. Fixed two reproduced gaps. Creators with moderation privileges could resolve reports on their own videos, and a rescan could restore private creator access during an urgent hold. Resolution now requires another reviewer and retries avoid duplicate audit entries. Administrators handle retained reports after video metadata deletion.
+- Exercised a resumable upload, signed in-process reviewer requests and verdicts, failed and successful scans, human review, publication, profile blocking, urgent quarantine, rescan and final removal. Checked access to MP4, captions, thumbnails, HLS playlists and segments. Tests used real FFmpeg, simulated identities, scanner and model responses, and temporary storage. No paid services activated.
+- Local backend suite passed 43 tests with five emulator-only skips. The separate Firestore emulator suite passed all 34 API and rules checks. Both runs reported a TestClient deprecation warning.
+- Planning estimate is 68% complete and 32% remaining. Verify the real scanner and moderation provider in isolated staging before any public use. Physical-device evaluation, real identity checks and release sign-off remain pending.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

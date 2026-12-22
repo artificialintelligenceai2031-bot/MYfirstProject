@@ -30,6 +30,8 @@ A technical scan, automation job or status value alone cannot satisfy review. Re
 
 ## Respond to reports
 
+Assign the incident to a reviewer who did not create the video. An urgent report blocks the creator’s preview even after a successful rescan. Independent reviewers can still inspect the material until removal. If account deletion has already erased the video record, an administrator must handle the retained report. Closing an incident does not republish the video.
+
 Acknowledge the concern and classify risk. Immediately restrict credible high-risk material, alert the trained lead and follow the [incident runbook](../legal/incident-response.md). Confirm feed, search, bookmarks, shared links, subtitles, thumbnails, media origin, manifests, segments and caches all respect the restriction. Check logged-out and signed-in access. Preserve required evidence under restricted custody. Never ask a child to repeat an upsetting experience or send a copy of suspect material. Record the decision, appeal route and follow-up before resolving the report.
 
 ## Close an account or profile
