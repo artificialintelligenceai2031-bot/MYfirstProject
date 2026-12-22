@@ -43,6 +43,27 @@ class PlaybackSessionTest {
         }
     }
 
+    @Test fun briefBufferingDoesNotFlashOrCarryOverToTheNextClip() {
+        var clip by mutableIntStateOf(1)
+        var buffering by mutableStateOf(true)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            key(clip) {
+                if (buffering) DelayedBuffering { androidx.compose.material3.Text("Loading") }
+            }
+        }
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Loading").assertDoesNotExist()
+        clip++
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Loading").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Loading").assertExists()
+        buffering = false
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithText("Loading").assertDoesNotExist()
+    }
+
     @Test fun swipeBothWaysThenRevokeConsent() {
         var consent = true
         compose.setContent {

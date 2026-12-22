@@ -35,13 +35,34 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
  const start=useRef<{x:number,y:number}|null>(null)
  const [fallback,setFallback]=useState(false)
  const src=useAsset(fallback||!clip.hls_url?clip.video_url:undefined,profile,fail)
- const poster=useAsset(clip.thumbnail_url,profile)
+ const [rendered,setRendered]=useState(false)
+ const poster=useAsset(!rendered&&!failed?clip.thumbnail_url:undefined,profile)
+ const [showLoading,setShowLoading]=useState(false)
+ useEffect(()=>{
+  if(!waiting||failed){setShowLoading(false);return}
+  const timer=setTimeout(()=>setShowLoading(true),300)
+  return ()=>clearTimeout(timer)
+ },[waiting,failed])
+ // A play request can clear the native poster before a frame reaches the screen.
+ useEffect(()=>{
+  const video=player.current!
+  if(failed||rendered||(!src&&(!clip.hls_url||fallback)))return
+  const ready=()=>setRendered(true)
+  if(typeof video.requestVideoFrameCallback==='function'){
+   const frame=video.requestVideoFrameCallback(ready)
+   return ()=>video.cancelVideoFrameCallback(frame)
+  }
+  if(video.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA)ready()
+  else video.addEventListener('loadeddata',ready,{once:true})
+  return ()=>video.removeEventListener('loadeddata',ready)
+ },[src,clip.hls_url,fallback,failed,rendered])
  const disableCaptions=useCallback(()=>setCC(false),[setCC])
  const subtitle=useAsset(cc&&!failed?clip.subtitle_url:undefined,profile,disableCaptions,true)
  const denied=useRef(false)
  const seekTo=useRef(resume)
  function fallbackToMp4(){
   if(denied.current)return
+  setRendered(false)
   seekTo.current=lastPosition.current
   pendingStart.current=!pausedByUser&&!block&&!document.hidden
   setFallback(true)
@@ -191,7 +212,7 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
   const dy=e.clientY-from.y
   if(Math.abs(dy)>65&&Math.abs(dy)>Math.abs(e.clientX-from.x))move(dy<0?'up':'down')
  }}>
- <video loop playsInline preload="none" crossOrigin="anonymous" ref={player} poster={poster} src={src} muted={muted}
+ <video loop playsInline preload="none" crossOrigin="anonymous" ref={player} src={src} muted={muted}
  onPlaying={()=>{pendingStart.current=false;seen();play(true);wait(false)}} onWaiting={()=>wait(true)} onPause={()=>{play(false);wait(false)}} onError={e=>{
    if(failed||denied.current)return
    if(clip.hls_url&&!fallback){fallbackToMp4();return}
@@ -204,6 +225,7 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
  }}
  onTimeUpdate={e=>{if(!failed&&e.currentTarget.readyState>0)lastPosition.current=e.currentTarget.currentTime;progress(e.currentTarget.currentTime)}}>
  {subtitle&&<track onError={disableCaptions} src={subtitle} kind="subtitles" label="Captions" srcLang={clip.language}/>}</video>
+ {poster&&<img className="frameCover" src={poster} alt="" draggable={false} onError={e=>{e.currentTarget.hidden=true}}/>}
  <button className="surface" onKeyDown={e=>{
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){
    e.preventDefault()
@@ -215,7 +237,7 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
  <button className="glass" aria-label={muted?'Unmute':'Mute'} onClick={()=>mute(!muted)}>{muted?<VolumeX/>:<Volume2/>}</button>
  {clip.subtitle_url&&<button aria-label="Captions" aria-pressed={cc} className="glass" onClick={()=>setCC(!cc)}><Captions size={27}/></button>}
  </div>
- {waiting&&!failed&&<LoaderCircle className="spin" size={44} aria-label="Loading"/>}
+ {showLoading&&waiting&&!failed&&<LoaderCircle className="spin" size={44} aria-label="Loading"/>}
  {failed&&<div className="ending">
  <p role="status">{recovering?'Reconnecting…':'This video couldn’t load.'}</p>
  {!recovering&&<button className="primary" onClick={()=>retry(lastPosition.current,true)}>Try Again</button>}

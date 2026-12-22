@@ -21,7 +21,7 @@ nav button:nth-child(2) svg{color:#328eec}nav button:nth-child(3) svg{color:#927
 .home{justify-content:center;padding:26px 16px;gap:clamp(20px,4vw,72px)}
 .hero{position:relative;gap:22px}
 .player{position:relative;overflow:hidden;height:var(--height);aspect-ratio:9/16;color:white;background:#172349;border-radius:32px;box-shadow:0 15px 35px #2e4b8033;touch-action:pan-x}
-.player video,.surface,.ending{position:absolute;inset:0;width:100%;height:100%}
+.player video,.frameCover,.surface,.ending{position:absolute;inset:0;width:100%;height:100%}
 .surface,.surface:hover{border-radius:0;transform:none;background:linear-gradient(#05112e50,transparent 20%,transparent 60%,#0c1332e8)}
 .topTools,.controls,.spin{position:absolute}
 .topTools{inset:16px 16px auto;gap:7px}
@@ -87,8 +87,9 @@ dialog::backdrop{background:#11244288;backdrop-filter:blur(5px)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 .topicLabel{display:none}
-.player video{object-fit:cover}
-.player:fullscreen video{object-fit:contain}
+.frameCover{pointer-events:none}
+.player video,.frameCover{object-fit:cover}
+.player:fullscreen video,.player:fullscreen .frameCover{object-fit:contain}
 @media(max-width:850px){
  .app:has(.home){--aqua:#65f5da;--bar:calc(62px + env(safe-area-inset-bottom));background:#080b15}
  .app.sunset:has(.home){--aqua:#ffd166}
@@ -142,7 +143,7 @@ dialog::backdrop{background:#11244288;backdrop-filter:blur(5px)}
  .home .by{font-size:12px}
 }
 @media(max-width:850px) and (orientation:landscape){
- .home video{object-fit:contain}
+ .home video,.home .frameCover{object-fit:contain}
  .home .actions{flex-direction:row;bottom:calc(var(--bar) + 58px)}
  .home .meta{max-width:52%}
 }

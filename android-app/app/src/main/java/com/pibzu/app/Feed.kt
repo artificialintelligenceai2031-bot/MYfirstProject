@@ -152,10 +152,15 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
             VerticalPager(pager, Modifier.fillMaxSize().background(Color.Black), key = { clips[it].id }) { index ->
                 val clip = clips[index]
                 val locked = vm.profile == null && !canWatch(clip.id, vm.guestSeen, vm.config.guest_limit)
-                when {
-                    locked -> LaunchedEffect(page, clip.id) { if (page == index) go("login") }
-                    index != page -> Artwork(vm, clip, Modifier.fillMaxSize())
-                    else -> Movie(vm, clip, go, automatic, muted) {
+                if (locked) {
+                    LaunchedEffect(page, clip.id) { if (page == index) go("login") }
+                } else BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    // Keep the same Coil request when an adjacent page settles.
+                    val poster = remember(clip, vm.profile?.id) {
+                        movableContentOf { Artwork(vm, clip, Modifier.fillMaxSize()) }
+                    }
+                    if (index != page) poster()
+                    else Movie(vm, clip, go, automatic, muted, poster) {
                         if (!BuildConfig.PHONE_DEMO && page == clips.lastIndex) when {
                             error -> TextButton(onClick = { error = false; retry++ }) { Text("Retry", color = Aqua) }
                             more -> CircularProgressIndicator(Modifier.size(22.dp), color = Aqua)
@@ -166,6 +171,16 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
             }
         }
     }
+}
+
+@Composable
+internal fun DelayedBuffering(indicator: @Composable () -> Unit) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(300)
+        visible = true
+    }
+    if (visible) indicator()
 }
 
 internal val FeedBarHeight = 62.dp
@@ -236,7 +251,10 @@ internal fun Player.loadLesson(clip: Video, resumeMs: Long) {
 }
 
 @Composable
-fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, muteState: MutableState<Boolean>, endAction: @Composable () -> Unit) {
+private fun BoxWithConstraintsScope.Movie(
+    vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean,
+    muteState: MutableState<Boolean>, poster: @Composable () -> Unit, endAction: @Composable () -> Unit
+) {
     val ctx = LocalContext.current
     val profile = vm.profile
     var player by remember { mutableStateOf<Player?>(null) }
@@ -244,6 +262,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
     var failed by remember { mutableStateOf(false) }
     var cues by remember { mutableStateOf(emptyList<Cue>()) }
     var buffering by remember { mutableStateOf(false) }
+    var rendered by remember { mutableStateOf(false) }
     var resumeMs by remember(clip.id, profile?.id) { mutableLongStateOf(0L) }
     var position by remember { mutableFloatStateOf(0f) }
     var muted by muteState
@@ -277,6 +296,9 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
             exo.applyViewingPreferences(vm.subtitles, vm.dataSaver, vm.config.video_quality)
             exo.volume = if (muted) 0f else 1f
             exo.addListener(object: Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    if (player === exo) rendered = true
+                }
                 override fun onCues(cueGroup: CueGroup) {
                     if (player === exo) cues = cueGroup.cues
                 }
@@ -300,6 +322,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
         detach = {
             sample(false)
             player = null
+            rendered = false
             cues = emptyList()
             playing = false
         },
@@ -327,9 +350,9 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
     }
     val accent = when (vm.config.theme) { "sunset" -> Sun; "mint" -> Mint; else -> Aqua }
     val bottom = if (BuildConfig.PHONE_DEMO) 0.dp else FeedBarHeight
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val portrait = maxHeight > maxWidth
-        val compact = maxHeight < 560.dp
+    val portrait = maxHeight > maxWidth
+    val compact = maxHeight < 560.dp
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (player != null) {
             AndroidView(factory = { PlayerView(it).apply { useController = false; keepScreenOn = true } },
                 update = {
@@ -338,7 +361,8 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
                     it.subtitleView?.visibility = android.view.View.GONE
                     it.player = player
                 }, modifier = Modifier.fillMaxSize())
-        } else Artwork(vm,clip,Modifier.fillMaxSize())
+        }
+        if (!rendered && !failed) poster()
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to Color(0x99040817), .21f to Color.Transparent, .55f to Color.Transparent,
             .86f to Color(0xb3091020), 1f to Color(0xf5070a15)
@@ -352,8 +376,8 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
                     TextButton(onClick = { (ctx as? android.app.Activity)?.moveTaskToBack(true) }) { Text("Take a Break") }
                 }
             }
-            buffering -> CircularProgressIndicator(color = accent)
-            !playing && player != null -> FilledIconButton(onClick = toggle,modifier = Modifier.size(if (profile?.little == true) 86.dp else 70.dp),
+            buffering -> DelayedBuffering { CircularProgressIndicator(color = accent) }
+            !playing && rendered -> FilledIconButton(onClick = toggle,modifier = Modifier.size(if (profile?.little == true) 86.dp else 70.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Black.copy(.48f),contentColor = Color.White)) {
                 Icon(Icons.Rounded.PlayArrow,"Play",Modifier.size(46.dp))
             }

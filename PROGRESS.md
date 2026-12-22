@@ -138,6 +138,12 @@ Live credit data was unavailable. No new paid services were configured.
 - Updated the mobile browser feed and added a screenshot to the README. The production web build and all 22 Chromium checks passed, including full viewport coverage and control access at 320×568, 390×844 and 430×932. Verified the offline APK signature, package ID, network restriction and five sets of lesson files. No paid services used.
 - Readiness remains an estimated 68% complete and 32% remaining. Check the APK on physical phones for cropping, captions, camera cutouts, gesture navigation and rotation. The screenshot shows the web viewer. The offline app is for adult evaluation only.
 
+## First frame during swipes
+
+- All GitHub checks passed for 01a3e01. Kept the approved full-screen layout. Android now carries the adjacent lesson’s artwork into playback until Media3 renders the first frame. Old player callbacks are ignored. The browser keeps a matching cover through startup and uses the first frame callback or the loaded data event on older browsers. Loading indicators wait 300 ms on both platforms.
+- Verified the offline APK signature, permissions and media, compiled Android tests and built the production web viewer. The 22 existing Chromium cases passed. The new delayed-video test passed after correcting its input to simulate an upward swipe. Added an Android timing check for short waits and page changes.
+- Readiness remains an estimated 68% complete and 32% remaining. Check actual frame transitions and memory use during rapid swipes on a physical phone. No paid services enabled.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

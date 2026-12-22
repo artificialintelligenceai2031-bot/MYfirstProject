@@ -56,3 +56,31 @@ test('captions recover independently and stay selected across a video retry',asy
  await expect(captions).toHaveAttribute('aria-pressed','true')
  await expect.poll(()=>video.evaluate(v=>!v.paused&&v.currentTime>6)).toBe(true)
 })
+
+test('a slow swipe destination keeps its own cover until the first frame',async({page})=>{
+ let release!:()=>void
+ const gate=new Promise<void>(resolve=>{release=resolve})
+ await page.route('**/whale/whale.mp4',async route=>{
+  await gate
+  await route.continue()
+ })
+ await page.goto('/')
+ const video=page.locator('video')
+ const cover=page.locator('.frameCover')
+ await expect.poll(()=>video.evaluate(v=>v.currentTime)).toBeGreaterThan(.1)
+ await expect(cover).toHaveCount(0)
+ await page.mouse.move(165,390)
+ await page.mouse.down()
+ await page.mouse.move(165,220,{steps:8})
+ await page.mouse.up()
+ await expect(cover).toHaveAttribute('src',/whale\.jpg$/)
+ await expect.poll(()=>cover.evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+ expect(await cover.boundingBox()).toEqual(await video.boundingBox())
+ await expect(page.getByLabel('Loading',{exact:true})).toBeVisible()
+ release()
+ await expect.poll(()=>video.evaluate(v=>!v.paused&&v.currentTime>.1)).toBe(true)
+ await expect(cover).toHaveCount(0)
+ await expect(page.getByLabel('Loading',{exact:true})).toHaveCount(0)
+ await page.getByRole('button',{name:'Pause video'}).click()
+ await expect(cover).toHaveCount(0)
+})
