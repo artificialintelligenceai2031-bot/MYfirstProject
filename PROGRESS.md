@@ -151,6 +151,12 @@ Live credit data was unavailable. No new paid services were configured.
 - Passed 47 backend tests with five emulator-only skips, plus 38 Firestore emulator checks. The web production build, targeted Chromium deletion test, Android debug assembly and Android test compilation passed. The Python suite reported a TestClient deprecation warning. Used synthetic accounts and temporary storage. No live accounts were deleted or paid services activated.
 - Planning estimate is 69% complete and 31% remaining. Verify real Firebase revocation, external erasure and backup restoration in isolated staging. Physical-device and cross-device checks remain pending.
 
+## Local recovery checkpoint
+
+- Added a read-only SQLite snapshot comparison and recovery instructions in database/README.md. The drill restores temporary backups and checks every stored record against an independent reference without logging family data.
+- Synthetic API tests rejected stale copies after withdrawal of consent, profile deletion, quarantine, video removal and a pending account deletion. Fresh copies matched. Missing, corrupt, empty, identical-path and malformed inputs failed closed.
+- Local backend suite passed 49 tests with five Firestore emulator skips and one TestClient deprecation warning. No live data or paid resources used. The estimate remains 69% complete and 31% remaining until staging can validate recovery across Firestore, identity and media.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

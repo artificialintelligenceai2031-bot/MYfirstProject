@@ -598,3 +598,51 @@ def test_pending_account_loses_staff_access_immediately(client, role):
     assert client.post("admin/videos/moon/retry", json={}).status_code == 403
     sign_in("lead", "admin")
     assert client.get("admin/videos/moon").json()["status"] == "QUARANTINED"
+
+
+@pytest.mark.skipif(os.getenv("PIBZU_TEST_FIRESTORE") == "1", reason="SQLite recovery drill")
+def test_restore_drill(client, tmp_path, capsys):
+    import sqlite3
+    from contextlib import closing
+    from check_restore import main
+
+    def backup(source, destination):
+        with closing(sqlite3.connect(source)) as db, closing(sqlite3.connect(destination)) as out:
+            db.backup(out)
+
+    live = tmp_path / "test.sqlite"
+    archive = tmp_path / "backup.sqlite"
+    restored = tmp_path / "isolated restore.sqlite"
+    args = [str(live), str(restored)]
+
+    def refresh():
+        backup(live, archive)
+        backup(archive, restored)
+        before = [path.read_bytes() for path in (live, restored)]
+        assert main(args) == 0
+        assert before == [path.read_bytes() for path in (live, restored)]
+
+    sign_in("family")
+    assert client.post("consents", json={"accepted": True}).status_code == 200
+    payload = {"nickname": "Pibu", "age_group": "6-8", "avatar": "bee"}
+    pid = client.post("profiles", json=payload).json()["id"]
+    refresh()
+    assert client.post("consents", json={"accepted": False}).status_code == 200
+    assert main(args) == 1
+    refresh()
+    assert client.delete(f"profiles/{pid}").status_code == 200
+    assert main(args) == 1
+    refresh()
+    sign_in("lead", "admin")
+    assert client.post("admin/videos/moon/quarantine", json={}).status_code == 200
+    assert main(args) == 1
+    refresh()
+    assert client.post("admin/videos/moon/remove", json={}).status_code == 200
+    assert main(args) == 1
+    refresh()
+    sign_in("family")
+    assert client.post("account/delete", json={}).json()["status"] == "PENDING"
+    assert main(args) == 1
+    refresh()
+    output = capsys.readouterr().out
+    assert all(secret not in output for secret in (pid, "Pibu", "family", "moon"))

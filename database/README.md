@@ -43,3 +43,15 @@ API queries currently use document lookups and equality filters supported by aut
 Profile removal clears dependent interactions. Account deletion creates a pending operator request. See [the deletion worker](../backend/delete_account.py) for identity and storage cleanup. Audit retention, upload expiry, request-key expiry and deletion deadlines need operator and legal approval. No automatic expiry is claimed for those records.
 
 [Terraform](../infrastructure/core.tf) specifies deletion protection, point-in-time recovery and daily database backups retained for seven days. For a recovery drill, restore into a separate restricted database, deny client access, verify counts, consent state and media references, and reconcile post-backup deletions and quarantines before allowing any reads. Restoring Firestore does not restore Firebase Authentication or media blobs. Keep publishing disabled until those systems agree. Record the measured recovery time and data loss window. Never point a test restore at production clients.
+
+### Local SQLite recovery drill
+
+Run `cd backend && python -m pytest -q tests/test_api.py::test_restore_drill tests/test_restore.py` from the repository root with the local test dependencies installed and PIBZU_TEST_FIRESTORE unset. The drill uses synthetic records and SQLite's backup API in a temporary directory. It never directs the application to the restored database.
+
+For an independent comparison, keep clients offline and prepare two complete, closed SQLite snapshots in a restricted directory. Use a trusted reference containing all changes through the recovery cutoff and a separately restored candidate. Do not copy an active database file without its journal or use the old archive as its own reference.
+
+```sh
+python backend/check_restore.py /restricted/latest.sqlite /restricted/restored.sqlite
+```
+
+The command opens both inputs read-only and returns zero for nonempty matching records with the expected columns and passing SQLite integrity checks. It compares stored JSON text exactly, so even reformatting can block a match. Exit code 1 blocks the drill. Investigate missing or extra records, replay any later changes from trusted sources in isolation, and repeat. With no current reference, freshness remains unknown. A match alone cannot authorize reopening access or verify Firestore, identities, media, or remote erasure.
