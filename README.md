@@ -2,7 +2,9 @@
 
 Android-first animated learning platform in development. Start with [the project checkpoint](PROGRESS.md). Internal evaluation only. Public use by children requires independent content review, safety, privacy and release sign-off.
 
-![Browser viewer with Pibu on a Moon mission](design-assets/viewer.png)
+<img src="design-assets/mobile-feed.png" alt="Full-screen mobile web feed with Pibu on a Moon mission" width="292">
+
+[Desktop browser layout](design-assets/viewer.png)
 
 ## Local guest experience
 

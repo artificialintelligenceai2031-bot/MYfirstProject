@@ -222,6 +222,7 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
  <button onClick={onBreak}>Take a Break</button></div>}
  <div className="controls">
  {(!playing||!cc)&&!failed&&<div className="meta">
+ <div className="topicLabel">{clip.category}</div>
  <div className="by"><img src="/pibu.svg" alt=""/>{clip.creator_name}<BadgeCheck size={17} fill="#21bcdf" stroke="white"/> <span/> <Sparkles size={16} color="#ffd166" fill="#ffd166"/> AI Animation</div>
  <h1>{clip.title}</h1>
  </div>}

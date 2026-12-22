@@ -71,3 +71,20 @@ test('a shared lesson starts muted when the browser blocks sound',async({page})=
   await page.getByRole('button',{name:'Unmute'}).tap()
   await expect(video).toHaveJSProperty('muted',false)
 })
+
+test('portrait feed fills the viewport with controls on screen',async({page})=>{
+  await page.goto('/')
+  const video=page.locator('video')
+  await expect(video).toBeVisible()
+  for(const [width,height] of [[320,568],[390,844],[430,932]]){
+    await page.setViewportSize({width,height})
+    await expect.poll(()=>video.boundingBox()).toEqual({x:0,y:0,width,height})
+    await expect(video).toHaveCSS('object-fit','cover')
+    for(const name of ['Captions','Quiz','More','Explore','Profile and settings']){
+      await page.getByRole('button',{name,exact:true}).click({trial:true,timeout:3000})
+    }
+  }
+  await page.getByRole('button',{name:'Quiz',exact:true}).tap()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(video).toHaveJSProperty('paused',true)
+})

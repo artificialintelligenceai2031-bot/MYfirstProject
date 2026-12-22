@@ -163,8 +163,8 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  <Player key={active.id} clip={active} profile={profile} block={!!menu} muted={muted} mute={mute}
  next={next?()=>watch(next):undefined} back={index?()=>watch(clips[index-1]):undefined} seen={seen} onBreak={()=>setMenu('Break')}/>}
  <div className="actions">
- {!little&&<button onClick={()=>protectedMenu('Reactions')} aria-label="Like"><span><Heart color="#fc6384" fill="#fc6384"/></span>{liked.includes(active.id)?'Liked':'Like'}</button>}
- <button onClick={save}><span><Bookmark color="#9573ee" fill={active.saved?'#6640cd':'#9573ee'}/></span>{active.saved?'Saved':'Save'}</button>
+ {!little&&<button className={liked.includes(active.id)?'selected':''} onClick={()=>protectedMenu('Reactions')} aria-label="Like"><span><Heart color="#fc6384" fill="#fc6384"/></span>{liked.includes(active.id)?'Liked':'Like'}</button>}
+ <button className={active.saved?'selected':''} onClick={save}><span><Bookmark color="#9573ee" fill={active.saved?'#6640cd':'#9573ee'}/></span>{active.saved?'Saved':'Save'}</button>
  {!!conf?.sharing_enabled&&!little&&(!profile||profile.settings.sharing)&&<button onClick={()=>protectedMenu('Share')}><span><Share2 color="#289be8" fill="#289be8"/></span>Share</button>}
  {active.quiz&&<button className="quizAction" onClick={()=>test(active)}><span><Lightbulb color="#f5aa13" fill="#ffd166"/></span>Quiz</button>}
  <button onClick={()=>setMenu('More')}><span><Ellipsis color="#20304a"/></span>More</button>

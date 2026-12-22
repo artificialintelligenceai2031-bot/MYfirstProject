@@ -132,6 +132,12 @@ Live credit data was unavailable. No new paid services were configured.
 - Local backend suite passed 43 tests with five emulator-only skips. The separate Firestore emulator suite passed all 34 API and rules checks. Both runs reported a TestClient deprecation warning.
 - Planning estimate is 68% complete and 32% remaining. Verify the real scanner and moderation provider in isolated staging before any public use. Physical-device evaluation, real identity checks and release sign-off remain pending.
 
+## Full-screen portrait feed
+
+- Replaced the framed Android player in both builds with an edge-to-edge pager. Portrait playback fills the display with a centered crop. Landscape keeps the whole picture. Gradients, white branding, compact overlay controls, a quiz button and an inset-aware caption layer keep the lesson in focus. Connected navigation overlays the video. Autoplay, loop, guest gating and parental checks remain in place.
+- Updated the mobile browser feed and added a screenshot to the README. The production web build and all 22 Chromium checks passed, including full viewport coverage and control access at 320×568, 390×844 and 430×932. Verified the offline APK signature, package ID, network restriction and five sets of lesson files. No paid services used.
+- Readiness remains an estimated 68% complete and 32% remaining. Check the APK on physical phones for cropping, captions, camera cutouts, gesture navigation and rotation. The screenshot shows the web viewer. The offline app is for adult evaluation only.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

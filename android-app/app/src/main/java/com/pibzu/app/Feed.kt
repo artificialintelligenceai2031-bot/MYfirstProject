@@ -14,6 +14,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.core.view.WindowCompat
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -30,6 +36,9 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import coil.*
 import coil.compose.AsyncImage
 import coil.request.*
@@ -126,50 +135,41 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
             TextButton(onClick = { vm.load() }) { Text("Refresh") }
         }
         active == null -> Landing(stringResource(R.string.loading))
-        else -> Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Brand(88)
-                Text(active.category, Modifier.weight(1f,false).clip(CircleShape).background(
-                    when (vm.config.theme) { "sunset" -> Rose; "mint" -> Mint; else -> Sky }
-                ).padding(horizontal = 15.dp, vertical = 7.dp), color = Navy, maxLines = 1,
-                    style = MaterialTheme.typography.labelMedium, overflow = TextOverflow.Ellipsis)
-                if (BuildConfig.PHONE_DEMO) Text("Offline demo", color = Teal, style = MaterialTheme.typography.labelMedium)
-                else IconButton(onClick = { go("search") }) { Icon(Icons.Rounded.Search,"Search",Modifier.size(30.dp)) }
+        else -> {
+            val view = LocalView.current
+            val window = (LocalContext.current as? android.app.Activity)?.window
+            DisposableEffect(window, view) {
+                val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+                val status = bars?.isAppearanceLightStatusBars
+                val navigation = bars?.isAppearanceLightNavigationBars
+                bars?.isAppearanceLightStatusBars = false
+                bars?.isAppearanceLightNavigationBars = false
+                onDispose {
+                    bars?.isAppearanceLightStatusBars = status ?: false
+                    bars?.isAppearanceLightNavigationBars = navigation ?: false
+                }
             }
-            VerticalPager(pager, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp),
-                pageSpacing = 16.dp, key = { clips[it].id }) { index ->
+            VerticalPager(pager, Modifier.fillMaxSize().background(Color.Black), key = { clips[it].id }) { index ->
                 val clip = clips[index]
-                Box(Modifier.fillMaxSize().clip(Round).background(Navy)) {
-                    if (index == page) {
-                        if (vm.profile == null && !canWatch(clip.id, vm.guestSeen, vm.config.guest_limit)) {
-                            LaunchedEffect(clip.id) { go("login") }
-                        } else Movie(vm, clip, go, automatic, muted)
-                    } else Artwork(vm,clip,Modifier.fillMaxSize())
-                }
-            }
-            if (vm.showHint) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.KeyboardDoubleArrowUp,null,tint = Teal)
-                    Text(stringResource(R.string.swipe),Modifier.weight(1f),style = MaterialTheme.typography.labelMedium)
-                    IconButton(onClick = { vm.toggle("hint",true) }) { Icon(Icons.Rounded.Close,"Got it") }
-                }
-            }
-            Row(Modifier.padding(horizontal = 10.dp,vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(active.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull("AI Animation",active.creator_name).joinToString(" • "),
-                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (!BuildConfig.PHONE_DEMO && page == clips.lastIndex) when {
-                    error -> Action("Retry") { error = false; retry++ }
-                    more -> CircularProgressIndicator()
-                    else -> Action("Explore") { go("explore") }
+                val locked = vm.profile == null && !canWatch(clip.id, vm.guestSeen, vm.config.guest_limit)
+                when {
+                    locked -> LaunchedEffect(page, clip.id) { if (page == index) go("login") }
+                    index != page -> Artwork(vm, clip, Modifier.fillMaxSize())
+                    else -> Movie(vm, clip, go, automatic, muted) {
+                        if (!BuildConfig.PHONE_DEMO && page == clips.lastIndex) when {
+                            error -> TextButton(onClick = { error = false; retry++ }) { Text("Retry", color = Aqua) }
+                            more -> CircularProgressIndicator(Modifier.size(22.dp), color = Aqua)
+                            else -> TextButton(onClick = { go("explore") }) { Text("Explore", color = Aqua) }
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+internal val FeedBarHeight = 62.dp
+internal val Aqua = Color(0xff65f5da)
 
 // Own one player for the settled clip. A pending load must respect panels opened
 // before the player existed, and disposal must complete before a replacement plays.
@@ -236,12 +236,13 @@ internal fun Player.loadLesson(clip: Video, resumeMs: Long) {
 }
 
 @Composable
-fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, muteState: MutableState<Boolean>) {
+fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, muteState: MutableState<Boolean>, endAction: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val profile = vm.profile
     var player by remember { mutableStateOf<Player?>(null) }
     var playing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var cues by remember { mutableStateOf(emptyList<Cue>()) }
     var buffering by remember { mutableStateOf(false) }
     var resumeMs by remember(clip.id, profile?.id) { mutableLongStateOf(0L) }
     var position by remember { mutableFloatStateOf(0f) }
@@ -276,6 +277,9 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
             exo.applyViewingPreferences(vm.subtitles, vm.dataSaver, vm.config.video_quality)
             exo.volume = if (muted) 0f else 1f
             exo.addListener(object: Player.Listener {
+                override fun onCues(cueGroup: CueGroup) {
+                    if (player === exo) cues = cueGroup.cues
+                }
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (player !== exo) return
                     sample(isPlaying)
@@ -296,6 +300,7 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
         detach = {
             sample(false)
             player = null
+            cues = emptyList()
             playing = false
         },
         failed = { failed = true; buffering = false }
@@ -304,11 +309,12 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
         player?.applyViewingPreferences(vm.subtitles, vm.dataSaver, vm.config.video_quality)
     }
     LaunchedEffect(player) {
+        var ticks = 0
         while (isActive && player != null) {
-            delay(1000)
+            delay(200)
             val p = player ?: break
             position = (p.currentPosition.toFloat()/p.duration.coerceAtLeast(1L)).coerceIn(0f,1f)
-            sample(p.isPlaying, periodic = true)
+            if (++ticks % 5 == 0) sample(p.isPlaying, periodic = true)
         }
     }
     val toggle: () -> Unit = {
@@ -319,12 +325,24 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
             else -> exo.play()
         }
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val accent = when (vm.config.theme) { "sunset" -> Sun; "mint" -> Mint; else -> Aqua }
+    val bottom = if (BuildConfig.PHONE_DEMO) 0.dp else FeedBarHeight
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val portrait = maxHeight > maxWidth
+        val compact = maxHeight < 560.dp
         if (player != null) {
             AndroidView(factory = { PlayerView(it).apply { useController = false; keepScreenOn = true } },
-                update = { it.player = player },modifier = Modifier.fillMaxSize())
+                update = {
+                    it.resizeMode = if (portrait) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    // Render cues outside the zoomed video so the crop cannot cut off text.
+                    it.subtitleView?.visibility = android.view.View.GONE
+                    it.player = player
+                }, modifier = Modifier.fillMaxSize())
         } else Artwork(vm,clip,Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().clickable(onClickLabel = if (playing) "Pause" else "Play",onClick = toggle))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color(0x99040817), .21f to Color.Transparent, .55f to Color.Transparent,
+            .86f to Color(0xb3091020), 1f to Color(0xf5070a15)
+        )).clickable(onClickLabel = if (playing) "Pause" else "Play",onClick = toggle))
         when {
             failed -> Surface(shape = Round, modifier = Modifier.padding(24.dp)) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
@@ -334,44 +352,94 @@ fun Movie(vm: Family, clip: Video, go: (String) -> Unit, automatic: Boolean, mut
                     TextButton(onClick = { (ctx as? android.app.Activity)?.moveTaskToBack(true) }) { Text("Take a Break") }
                 }
             }
-            buffering -> CircularProgressIndicator(color = Sun)
-            !playing -> FilledIconButton(onClick = toggle,modifier = Modifier.size(if (profile?.little == true) 86.dp else 70.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Sun,contentColor = Navy)) {
+            buffering -> CircularProgressIndicator(color = accent)
+            !playing && player != null -> FilledIconButton(onClick = toggle,modifier = Modifier.size(if (profile?.little == true) 86.dp else 70.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Black.copy(.48f),contentColor = Color.White)) {
                 Icon(Icons.Rounded.PlayArrow,"Play",Modifier.size(46.dp))
             }
         }
         if (!failed) {
-            Row(Modifier.align(Alignment.TopStart).padding(8.dp)) {
-                Floating(if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,if (muted) "Unmute" else "Mute") {
-                    muted = !muted
-                    player?.volume = if (muted) 0f else 1f
+            Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = bottom)) {
+                Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.logo), stringResource(R.string.brand),
+                        Modifier.width(86.dp).aspectRatio(2.59f), colorFilter = ColorFilter.tint(Color.White))
+                    Spacer(Modifier.weight(1f))
+                    if (!BuildConfig.PHONE_DEMO) Floating(Icons.Rounded.Search,"Search") { go("search") }
+                    Floating(if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,if (muted) "Unmute" else "Mute") {
+                        muted = !muted
+                        player?.volume = if (muted) 0f else 1f
+                    }
+                    if (clip.subtitle_url != null || player?.currentTracks?.containsType(C.TRACK_TYPE_TEXT) == true) {
+                        Floating(Icons.Rounded.ClosedCaption,"Toggle subtitles",vm.subtitles) { vm.toggle("captions",!vm.subtitles) }
+                    }
                 }
-                if (clip.subtitle_url != null || player?.currentTracks?.containsType(C.TRACK_TYPE_TEXT) == true) {
-                    Floating(Icons.Rounded.ClosedCaption,"Toggle subtitles",vm.subtitles) { vm.toggle("captions",!vm.subtitles) }
+                Column(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 20.dp)
+                    .padding(top = 58.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                    if (profile != null && !profile.little) Floating(Icons.Rounded.Favorite,"Like") {
+                        vm.send(clip,"react",mapOf("reaction" to "Loved It!"),"Loved it!")
+                    }
+                    if (!BuildConfig.PHONE_DEMO) Floating(if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        if (bookmarked) "Remove from Saved" else "Save",bookmarked) {
+                        if (profile == null) go("login")
+                        else vm.send(clip,"bookmark",mapOf("saved" to !bookmarked),if (bookmarked) "Removed" else "Saved!")
+                    }
+
+                    if (!BuildConfig.PHONE_DEMO) Floating(Icons.Rounded.MoreHoriz,"More") { player?.pause(); panel = "More" }
                 }
-            }
-            Column(Modifier.align(Alignment.CenterEnd).padding(8.dp), Arrangement.spacedBy(8.dp)) {
-                if (profile != null && !profile.little) Floating(Icons.Rounded.Favorite,"Like") {
-                    vm.send(clip,"react",mapOf("reaction" to "Loved It!"),"Loved it!")
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = if (BuildConfig.PHONE_DEMO) 18.dp else 66.dp, bottom = 17.dp)) {
+                    if (vm.subtitles && cues.isNotEmpty()) {
+                        AndroidView(factory = { context -> SubtitleView(context).apply {
+                            setUserDefaultStyle()
+                            setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
+                            setBottomPaddingFraction(.08f)
+                        } }, update = { it.setCues(cues) },
+                            modifier = Modifier.fillMaxWidth().height(if (compact) 64.dp else 96.dp))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Box(Modifier.size(7.dp).background(accent, CircleShape))
+                        Text(clip.category.uppercase(), color = accent, letterSpacing = 1.4.sp,
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        if (BuildConfig.PHONE_DEMO) Text("·  Offline demo", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text(clip.title, style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                        color = Color.White, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+                    if (!compact) Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Box(Modifier.background(Color.White, CircleShape).clip(CircleShape)) { Pibu(26) }
+                        Text(listOfNotNull(clip.creator_name, "AI Animation").joinToString("  ·  "),
+                            color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (clip.quiz != null) FilledTonalButton(onClick = { player?.pause(); panel = "Quiz" },
+                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = accent, contentColor = Navy),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+                            Icon(Icons.Rounded.School, null, Modifier.size(19.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text("Fun Quiz", style = MaterialTheme.typography.labelMedium)
+                        }
+                        if (!compact && vm.showHint) {
+                            TextButton(onClick = { vm.toggle("hint", true) }) {
+                                Icon(Icons.Rounded.KeyboardDoubleArrowUp, null, Modifier.size(18.dp), tint = accent)
+                                Text("Swipe up", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            }
+                        } else endAction()
+                    }
                 }
-                if (!BuildConfig.PHONE_DEMO) Floating(if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    if (bookmarked) "Remove from Saved" else "Save",bookmarked) {
-                    if (profile == null) go("login")
-                    else vm.send(clip,"bookmark",mapOf("saved" to !bookmarked),if (bookmarked) "Removed" else "Saved!")
-                }
-                if (clip.quiz != null) Floating(Icons.Rounded.School,"Fun Quiz") { player?.pause(); panel = "Quiz" }
-                if (!BuildConfig.PHONE_DEMO) Floating(Icons.Rounded.MoreHoriz,"More") { player?.pause(); panel = "More" }
+                LinearProgressIndicator(progress = { position }, modifier = Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth().height(3.dp), color = accent, trackColor = Color.White.copy(.3f))
             }
         }
-        LinearProgressIndicator(progress = { position }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            color = Sun,trackColor = Color.White.copy(.25f))
     }
     if (panel.isNotEmpty()) MoviePanel(vm,clip,panel) { panel = it }
 }
 
 @Composable
 fun Floating(icon: ImageVector, name: String, selected: Boolean = false, click: () -> Unit) {
-    IconButton(onClick = click,modifier = Modifier.size(48.dp).background(Navy.copy(.81f),CircleShape)) {
-        Icon(icon,name,Modifier.size(26.dp),tint = if (selected) Sun else Color.White)
+    IconButton(onClick = click,modifier = Modifier.size(48.dp)) {
+        Box(Modifier.size(41.dp).background(Color(0x66050a19), CircleShape)
+            .border(1.dp, Color.White.copy(.23f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon,name,Modifier.size(24.dp),tint = if (selected) Aqua else Color.White)
+        }
     }
 }

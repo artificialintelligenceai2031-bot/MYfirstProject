@@ -149,7 +149,7 @@ val mainTabs = listOf(
 fun PibzuApp(vm: Family, link: String?) = PibzuTheme(vm.highContrast) {
     if (BuildConfig.PHONE_DEMO) {
         Surface(Modifier.fillMaxSize(), color = Cream) {
-            Box(Modifier.safeDrawingPadding()) {
+            Box(Modifier.fillMaxSize()) {
                 when {
                     vm.failed -> Landing("Demo unavailable", "Reinstall the offline demo package.")
                     !vm.ready -> Splash(vm)
@@ -189,11 +189,26 @@ fun PibzuApp(vm: Family, link: String?) = PibzuTheme(vm.highContrast) {
             unlocked = false
         }
     }
+    val immersive = route == "home" && vm.ready && !vm.config.maintenance && !vm.breakTime
     Scaffold(
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
             if (vm.ready && !vm.config.maintenance && route !in listOf("login","parent")) {
-                NavigationBar(containerColor = Color.White) {
+                if (immersive) {
+                    Row(Modifier.fillMaxWidth().background(Color.Black.copy(.50f))
+                        .navigationBarsPadding().height(FeedBarHeight), verticalAlignment = Alignment.CenterVertically) {
+                        tabs.forEach { tab ->
+                            val selected = tab.route == route
+                            val tint = if (selected) Color.White else Color.White.copy(.78f)
+                            Column(Modifier.weight(1f).fillMaxHeight().clickable { if (!selected) go(tab.route) },
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Icon(tab.icon, null, Modifier.size(25.dp), tint = if (selected) Aqua else tint)
+                                Text(stringResource(tab.title), color = tint, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        if (little) IconButton(onClick = { go("profile") }) { Icon(Icons.Rounded.Lock,"Parent area", tint = Color.White) }
+                    }
+                } else NavigationBar(containerColor = Color.White) {
                     tabs.forEach { tab ->
                         NavigationBarItem(selected = route == tab.route, onClick = { if (route != tab.route) go(tab.route) },
                             icon = { Icon(tab.icon, null, Modifier.size(if (little) 32.dp else 26.dp)) },
@@ -204,8 +219,8 @@ fun PibzuApp(vm: Family, link: String?) = PibzuTheme(vm.highContrast) {
             }
         }
     ) { insets ->
-        Box(Modifier.fillMaxSize().padding(insets).imePadding(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+        Box(Modifier.fillMaxSize().padding(if (immersive) PaddingValues(0.dp) else insets).imePadding(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = if (immersive) Dp.Infinity else 720.dp).fillMaxSize()) {
                 val blocked = vm.config.maintenance
                 when {
                     !vm.ready && !vm.failed -> Splash(vm)
