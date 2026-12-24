@@ -44,3 +44,15 @@ Run a clean first launch on Hindi, Gujarati, Arabic, Japanese and English system
 | Fill at test time | Synthetic fixture only | One scenario | Defined before run | Redacted evidence | Pass, fail, blocked, skipped or unrun | Assigned owner |
 
 Never include secrets, identifiable participant information, raw support tickets or private media in a public test report.
+
+## Studio session checks
+
+Run the shared browser suite with `npm test -- studio.spec.ts` from web after [local setup](../web/README.md). It builds the shared studio in memory with a simulated Google identity and temporary API responses. The test provider stays out of the deployed apps. Use clean production builds of both portals for the separate live checks below.
+
+1. In an approved isolated Firebase project, use synthetic Google accounts for a creator, moderator and administrator. Confirm the API checks revoked tokens and App Check. Use the developer tools to observe status codes only. Keep credentials and private content out of logs and recordings.
+2. Open a private video, start playback and switch tabs. Confirm playback pauses. On return the studio must stay covered until a fresh account response arrives. Confirm an unchanged account retains an unsaved test form. Test browser back and forward restoration too.
+3. Remove administrator privileges while the user list is open. On the next check the old panel must disappear. With moderator access remaining, confirm the dashboard opens without administrative controls. Repeat with creator approval withdrawal and with revoked Google refresh tokens. Verify on a second device. Record actual propagation delays. The visible tab schedules checks 60 seconds after each successful verification.
+4. Interrupt the account response for more than 10 seconds. Confirm the session locks, private video links are released and a late response cannot reopen the panel. Retry after connectivity returns. Verify a rejected upload with HTTP 401 locks the studio. Check the server's last acknowledged chunk and existing records before retrying writes.
+5. Record request volume and verify the refresh frequency against approved quotas before enabling access. Server-side authorization remains essential. Browser timers can be delayed, and canceling a request cannot undo an operation the server already accepted.
+
+A failed check or change of access can discard unsaved form fields. Save work before leaving a shared computer and always sign out.

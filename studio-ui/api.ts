@@ -66,14 +66,29 @@ export interface Video {
 
 export const ages = ['all', '3-5', '6-8', '9-12', '13-17']
 export function ageLabel(age: string) { return age === 'all' ? 'All ages' : 'Ages ' + age }
-export type GetToken = () => Promise<Record<string,string>>
-export async function request<T>(getToken: GetToken, path: string, method = 'GET', body?: unknown, key?:string): Promise<T> {
-  const headers = new Headers(await getToken())
+export interface Credentials {
+  signal: AbortSignal
+  headers: () => Promise<Record<string,string>>
+  unauthorized: () => void
+}
+
+export async function privateFetch(token:Credentials, url:string, options:RequestInit = {}) {
+  const target = studioURL(url)
+  const signal = options.signal ? AbortSignal.any([token.signal,options.signal]) : token.signal
+  signal.throwIfAborted()
+  const headers = new Headers(options.headers)
+  for(const [key,value] of Object.entries(await token.headers())) headers.set(key,value)
+  signal.throwIfAborted()
+  const response = await fetch(target,{...options,headers,signal,cache:'no-store',redirect:'error'})
+  if(response.status===401) token.unauthorized()
+  return response
+}
+
+export async function request<T>(token:Credentials, path:string, method = 'GET', body?:unknown, key?:string):Promise<T> {
+  const headers = new Headers()
   if (key) headers.set("Idempotency-Key",key)
   if (body !== undefined) headers.set('Content-Type', 'application/json')
-  const res = await fetch(base + path, {
-    method, headers, body: JSON.stringify(body), cache: 'no-store', redirect: 'error',
-  })
+  const res = await privateFetch(token,base + path,{method,headers,body:JSON.stringify(body)})
   const data = await res.json().catch(() => null)
   if (!res.ok) {
     const detail = data?.detail

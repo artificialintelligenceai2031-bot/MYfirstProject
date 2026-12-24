@@ -5,7 +5,8 @@ import { initializeApp, getApps } from 'firebase/app'
 import { AppCheck, getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check"
 import { getAuth, GoogleAuthProvider, inMemoryPersistence, onAuthStateChanged, setPersistence, signInWithPopup, signOut, User } from 'firebase/auth'
 import { ArrowLeft, ArrowRight, Info, ShieldCheck, Sparkle, LockKeyhole, Play, LogOut, Menu, X, RotateCw, AlertTriangle, CheckCircle2, LucideIcon } from 'lucide-react'
-import { Account, Video, GetToken, formatError, request, studioURL } from './api'
+import { useStudioAccess } from './access'
+import { Account, Video, Credentials, formatError, request, privateFetch } from './api'
 import pibu from './pibu.png'
 import logo from './logo.png'
 export * from './api'
@@ -92,7 +93,7 @@ export type NavItem = [string, LucideIcon]
 export type Nav = [string, ...NavItem[]][]
 interface Session {
   account: Account
-  token: GetToken
+  token: Credentials
   refresh: () => void
   revision: number
   run: (operation: () => Promise<void>, message: string) => Promise<boolean>
@@ -138,12 +139,32 @@ export function Studio({mode,nav,children}: {mode:Mode, nav:Nav | ((account: Acc
 }
 
 function Workspace({mode,user,nav,children}: {mode:Mode,user:User,nav:Nav | ((account: Account)=>Nav),children:ReactNode}) {
-  const token: GetToken = useCallback(async () => {
-    const headers: Record<string,string> = {Authorization:"Bearer " + await user.getIdToken()}
-    if (check) headers["X-Firebase-AppCheck"] = (await getToken(check)).token
-    return headers
+  const headers = useCallback(async (force:boolean) => {
+    const result:Record<string,string> = {Authorization:"Bearer " + await user.getIdToken(force)}
+    if (check) result["X-Firebase-AppCheck"] = (await getToken(check)).token
+    return result
   },[user])
-  const [account,setAccount] = useState<Account>()
+  const {access,concealed,failure,refresh,retry} = useStudioAccess({uid:user.uid,admin:mode==='Admin',headers})
+  if (!access) return <main className="panel max-w-lg mx-auto my-[12vh]">
+    <Brand mode={mode}/>
+    {failure ? <Alert>{failure}</Alert> : <Loading/>}
+    <div className="actions mt-4">
+      <button className="secondary" onClick={()=>signOut(auth())}><LogOut size={18}/>Sign out</button>
+      {failure && <button onClick={retry}>Retry</button>}
+    </div>
+  </main>
+  return <>
+    {concealed && <Loading/>}
+    <div style={{display:concealed?'none':'contents'}}>
+      <Panel key={access.scope} mode={mode} user={user} nav={nav} account={access.account} token={access.token} verify={refresh}>{children}</Panel>
+    </div>
+  </>
+}
+
+function Panel({mode,user,nav,children,account,token,verify}: {
+  mode:Mode,user:User,nav:Nav | ((account: Account)=>Nav),children:ReactNode,
+  account:Account,token:Credentials,verify:()=>void
+}) {
   const [error,setError] = useState('')
   const [notice,setNotice] = useState('')
   const [page,setPage] = useState('Dashboard')
@@ -151,24 +172,13 @@ function Workspace({mode,user,nav,children}: {mode:Mode,user:User,nav:Nav | ((ac
   const [busy,setBusy] = useState(false)
   const [menu,setMenu] = useState(false)
   const content = useRef<HTMLElement>(null)
-  const refresh = () => setRevision(i => i+1)
+  const refresh = () => { verify(); setRevision(i => i+1) }
   const go = (to:string) => {
     if (busy) return
     setMenu(false); setPage(to); setError(''); setNotice('')
     window.scrollTo(0,0)
     content.current?.focus()
   }
-  useEffect(() => {
-    let stale = false
-    request<Account>(token,'/me').then(data => {
-      if (stale) return
-      if(mode === 'Admin' && !data.roles.some(role => ['admin','super_admin','moderator'].includes(role))) {
-        setAccount(undefined)
-        setError('This Google account does not have access to Admin Studio.')
-      } else setAccount(data)
-    }).catch(e => { if (!stale) { setAccount(undefined); setError(formatError(e)) } })
-    return () => { stale = true }
-  }, [token,mode,revision])
   async function run(operation:()=>Promise<void>,message:string) {
     if (busy) return false
     setError(''); setNotice(''); setBusy(true)
@@ -185,11 +195,6 @@ function Workspace({mode,user,nav,children}: {mode:Mode,user:User,nav:Nav | ((ac
     }
   }
   const leave = <button className="secondary" disabled={busy} onClick={() => signOut(auth())}><LogOut size={18}/>Sign out</button>
-  if (!account) return <main className="panel max-w-lg mx-auto my-[12vh]">
-    <Brand mode={mode}/>
-    {error ? <Alert>{error}</Alert> : <Loading/>}
-    <div className="actions mt-4">{leave}{error && <button onClick={() => { setError(''); refresh() }}>Retry</button>}</div>
-  </main>
   return <Context.Provider value={{account,token,revision,refresh,busy,run,page,go}}>
     <div className="shell" onKeyDown={event => { if(event.key === 'Escape') setMenu(false) }}>
       {menu && <button aria-label="Close navigation" className="scrim" onClick={() => setMenu(false)}/>}
@@ -254,7 +259,7 @@ export function Media({video}: {video:Video}) {
     const urls: string[] = []
     const controller = new AbortController()
     async function get(url:string) {
-      const res = await fetch(studioURL(url), {headers:await token(),signal:controller.signal, redirect:'error',cache:'no-store'})
+      const res = await privateFetch(token,url,{signal:controller.signal})
       if (!res.ok) throw new Error('This media is unavailable.')
       const blob = await res.blob()
       controller.signal.throwIfAborted()

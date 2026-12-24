@@ -56,7 +56,7 @@ Create a dedicated Firebase test project with Google sign-in and register the cl
 
 Android releases use Firebase App Check with Play Integrity for signed-in API and same-origin media requests. Guest calls stay anonymous. Debug builds skip attestation unless you set `-Ppibzu.debugAppCheck=true`. See the [release checks](documentation/release.md) before enabling server enforcement.
 
-For each of creator-portal and admin-portal, copy its .env.example to .env.local, configure Firebase and API access, then run npm ci and npm run dev there. Both use studio-ui. See [media processing](backend/MEDIA.md) before attempting uploads.
+For each of creator-portal and admin-portal, copy its .env.example to .env.local, configure Firebase and API access, then run npm ci and npm run dev there. Both use studio-ui. Reinstall both local package copies after changing the shared source and follow the [studio session checks](documentation/quality.md#studio-session-checks). See [media processing](backend/MEDIA.md) before attempting uploads.
 
 ## Resources
 

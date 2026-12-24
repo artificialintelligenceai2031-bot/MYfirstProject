@@ -227,9 +227,20 @@ Live credit data was unavailable. No new paid services were configured.
 
 - GitHub Actions exposed an outdated feed assumption in the automation test on ece5f5e. The integration fixture now exercises both a missing region and a permitted guest in its temporary SQLite database. It verifies that a submitted lesson remains absent from the feed and unavailable by direct link. All seven automation tests passed locally. Production controls are unchanged.
 
+## Studio session protection checkpoint
+
+- Both studios request fresh Google claims and check the account on entry, on return, on refresh and every minute while visible. Hidden tabs pause previews. A successful return to the same privilege level preserves the form. A role change resets the panel. A different identity, unauthorized response or failed account check closes private content and cancels outstanding client requests.
+- Five Chromium tests against the shared studio and a simulated identity provider passed. They cover recovery, role removal, a rejected upload, a delayed response, identity mismatch and cleanup of a real local video preview. Eleven server identity tests passed with mocked verification. No external Firebase project was configured.
+- Unsaved work can be lost when access changes or verification times out. Confirm outstanding operations on the server before retrying. The shared package version changed to prevent reuse of cached earlier code.
+
+## Studio build verification
+
+- Seven Admin Studio tests and six Creator Studio tests passed. Both production builds contain the new session checks. Verified a canceled session cannot send a queued write while credentials are pending. The loopback preview on port 3000 returned the six bundled lessons.
+- Planning estimate is **81% complete and 19% remaining** after the studio safeguards and regression coverage. Live Google sign-in, revocation propagation, device testing and public launch approvals remain outstanding. No paid services or live deployments were activated.
+
 ## Resume here
 
-1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.
+1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Follow the [studio session checks](documentation/quality.md#studio-session-checks) with synthetic accounts before using real accounts.
 2. Follow README.md and test playback, five distinct guest videos, reporting, parental consent, time limits and profile switching on an emulator and a low-memory device. The offline demo covers five bundled clips. The connected app still needs physical-device tests and release signing.
 3. Exercise a private upload through the scanner, review, approval, HLS playback and emergency removal. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Verify deployment assumptions and actual pricing. Validate automation against sandbox providers before enabling it.
 4. Validate the shared timer and the new family access workflow with external verification in staging. Confirm the scope of guardian authority per child, validate trusted region injection, origin isolation, creator migration and guest controls in staging, and complete child safety review, licensing, accessibility and supervised usability checks before release. Review all policy drafts. The six bundled development lessons require human sign-off before any public use.

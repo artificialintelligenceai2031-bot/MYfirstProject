@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, FormEvent } from 'react'
 import { Check, UploadCloud, Save } from 'lucide-react'
-import { useStudio, useData, request, List, Entry, Config, Video, Loading, ageLabel, ages, studioURL, formatError, Alert } from '@pibzu/studio-ui'
+import { useStudio, useData, request, List, Entry, Config, Video, Loading, ageLabel, ages, privateFetch, formatError, Alert } from '@pibzu/studio-ui'
 import { metadata, resume, Slot } from './logic'
 
 function useCatalog(path: string) {
@@ -53,10 +53,10 @@ export default function Editor({video,bulk=false,done}:{video?:Video,bulk?:boole
       const status = await request<{received:number}>(token,'/videos/uploads/'+encodeURIComponent(slot.upload_id))
       start = status.received
     }
-    const url = studioURL(slot.upload_url)
+    const url = slot.upload_url
     await resume(file,start,async (range,body) => {
-      const res = await fetch(url,{method:'PUT',body,redirect:'error',headers:{
-        ...await token(),'Content-Range':range,'Content-Type':file.type || 'application/octet-stream',
+      const res = await privateFetch(token,url,{method:'PUT',body,headers:{
+        'Content-Range':range,'Content-Type':file.type || 'application/octet-stream',
       }})
       const data = await res.json().catch(() => null)
       if (!res.ok || !data) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Upload interrupted. Retry to resume.')

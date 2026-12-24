@@ -37,5 +37,19 @@ test('private tokens never go to a third-party media host', () => {
 })
 test('metadata errors preserve API validation messages', async t => {
   t.mock.method(globalThis,'fetch',async () => Response.json({detail:[{loc:['body','title'],msg:'Required'}]},{status:422}))
-  await assert.rejects(request(async () => ({}),'/videos','POST',{}), /title Required/)
+  const token = {signal:new AbortController().signal,headers:async()=>({}),unauthorized:()=>assert.fail()}
+  await assert.rejects(request(token,'/videos','POST',{}), /title Required/)
+})
+
+test('closing a session while fetching credentials prevents a queued write',async t=>{
+  const session = new AbortController()
+  const network = t.mock.method(globalThis,'fetch',async()=>Response.json({}))
+  let release
+  const headers = new Promise(resolve=>{release=resolve})
+  const token = {signal:session.signal,headers:()=>headers,unauthorized:()=>assert.fail()}
+  const queued = request(token,'/videos','POST',{})
+  session.abort()
+  release({Authorization:'Bearer test'})
+  await assert.rejects(queued,{name:'AbortError'})
+  assert.equal(network.mock.callCount(),0)
 })
