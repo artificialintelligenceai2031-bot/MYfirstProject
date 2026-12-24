@@ -76,3 +76,13 @@ variable "budget_usd" {
   type    = number
   default = 200
 }
+
+variable "viewer_countries" {
+  type        = set(string)
+  default     = []
+  description = "Reviewed viewer regions allowed at the API edge. Admin approval is also required."
+  validation {
+    condition     = alltrue([for code in var.viewer_countries : can(regex("^[A-Z]{2}$", code)) && !contains(["XX", "ZZ"], code)])
+    error_message = "Use uppercase two-letter country codes and exclude unknown regions."
+  }
+}

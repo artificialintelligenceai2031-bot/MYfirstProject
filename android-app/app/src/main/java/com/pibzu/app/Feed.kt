@@ -89,6 +89,7 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
     val clips = remember { mutableStateListOf<Video>() }
     var offset by remember { mutableIntStateOf(0) }
     var more by remember { mutableStateOf(true) }
+    var regionBlocked by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     val pager = rememberPagerState { clips.size }
@@ -119,7 +120,14 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
             offset += batch.items.size
             more = batch.items.isNotEmpty() && offset < batch.total
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { error = true }
+        catch (e: Exception) {
+            regionBlocked = e is retrofit2.HttpException && e.code() == 451
+            error = true
+            if (regionBlocked) {
+                clips.clear()
+                offset = 0
+            }
+        }
     }
     LaunchedEffect(page, pager.isScrollInProgress) {
         if (pager.isScrollInProgress) return@LaunchedEffect
@@ -127,7 +135,8 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
     }
     val active = clips.getOrNull(page)
     when {
-        active == null && error -> Landing(stringResource(R.string.offline)) {
+        active == null && error -> Landing(if (regionBlocked) "Viewing is unavailable in this region." else stringResource(R.string.offline)) {
+            if (regionBlocked) TextButton(onClick = { go("login") }) { Text("Ask a Parent") }
             Action("Try Again") { error = false; retry++ }
         }
         active == null && !more -> Landing("New videos are on the way!", "Let's find another topic.") {

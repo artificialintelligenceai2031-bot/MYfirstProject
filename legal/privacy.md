@@ -12,7 +12,7 @@ You can watch a few videos without telling us your name. Ask a parent before mak
 
 | When | Information | Purpose |
 | --- | --- | --- |
-| You open Pibzu | Network address, request time, device and error details needed by the service, requested media, language selection and a local guest counter | Deliver videos, limit misuse, troubleshoot faults and know when to ask for a parent |
+| You open Pibzu | Network address, estimated country from that address for cloud viewing, request time, device and error details needed by the service, requested media, language selection and a local guest counter | Check regional availability, deliver videos, limit misuse, troubleshoot faults and know when to ask for a parent |
 | You search | Search words and selected filters, which may be visible to request infrastructure | Find suitable published videos. Do not enter personal information |
 | An adult signs in | Google account information available to Firebase Authentication, a service identifier, sign-in time, authorization status and role | Authenticate the adult and restrict access |
 | A guardian verifies and consents | Verification outcome, verified country, expiry, review and consent references, policy version, choice and time linked to the adult account | Verify authority, record permission and respond to rights requests |

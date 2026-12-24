@@ -39,3 +39,9 @@ export function guardianApproval(form:FormData, now=Date.now()) {
   if(!form.has('confirmed')) throw new Error('Confirm independent guardian verification.')
   return {verified:true,country,expires_at:expires.toISOString()}
 }
+
+export function catalogPayload(collection:string, values:FormData) {
+  const base = {name:values.get('name'),active:values.has('active')}
+  if(collection!=='country_settings') return base
+  return {...base,guest_enabled:values.has('guest_enabled'),creator_enabled:values.has('creator_enabled')}
+}

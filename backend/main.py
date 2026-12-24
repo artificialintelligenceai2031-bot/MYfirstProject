@@ -12,8 +12,8 @@ import admin
 import creator
 import family
 import media
-from access import DB, Paging, User, settings
-from catalog import CONTENT, bundled_order, active_profile, allowed_catalog, eligible, initialize, require_visible, urgent_hold, urls
+from access import DB, Paging, User, settings, viewing_market
+from catalog import CONTENT, bundled_order, active_profile, allowed_catalog, eligible, initialize, require_visible, source_allowed, urgent_hold, urls
 from storage import check
 
 
@@ -95,8 +95,9 @@ def feed(request: Request, user: User, db: DB, page: Paging, q: str = Query("", 
     if profile:
         saved = {r["video_id"] for r in db.rows("bookmarks", profile_id=profile["id"])}
     videos = []
+    sources = {}
     for row in db.rows("videos", status="PUBLISHED"):
-        if not eligible(row, allowed, profile):
+        if not eligible(row, allowed, profile) or not source_allowed(db, row, sources):
             continue
         if (category or topic) and row["category"] != (category or topic):
             continue
@@ -137,6 +138,7 @@ def asset(uid: str, filename: str, request: Request, user: User, db: DB):
     elif user.reviewer and not owner:
         user.check_active(db)
     else:
+        viewing_market(db, request, False)
         require_visible(db, uid)
     if row.get("bundled"):
         check(filename in (row.get("video_url"), row.get("thumbnail_url"), row.get("subtitle_url")),

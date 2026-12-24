@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import Request
 
-from access import Principal, base_url, settings
+from access import Principal, approved_creator, base_url, settings, viewing_market
 from storage import check, unit
 
 CONTENT = Path(__file__).resolve().parents[1] / "content"
@@ -48,8 +48,10 @@ def owned_profile(db, user: Principal, uid, write=False):
     return profile
 
 
-def active_profile(db, request: Request, user, required=True):
+def active_profile(db, request: Request, user, required=True, *, reporting=False):
     profiles = request.headers.getlist("X-Profile-Id")
+    if not reporting:
+        viewing_market(db, request, bool(profiles))
     if not profiles:
         check(not required, "Please choose a child profile", 422)
         return None
@@ -59,6 +61,25 @@ def active_profile(db, request: Request, user, required=True):
 
 def allowed_catalog(db):
     return {table: {r["id"] for r in db.rows(table, active=True)} for table in ("categories", "languages")}
+
+
+def source_allowed(db, video, cache=None):
+    if video.get("bundled") or video.get("automation_source"):
+        return True
+    uid = video["creator_id"]
+    if cache is None:
+        cache = {}
+    if uid not in cache:
+        creator = db.get("creators", uid)
+        cache[uid] = creator["creator_epoch"] if approved_creator(db, creator) else None
+    return bool(cache[uid] and video.get("creator_epoch") == cache[uid])
+
+
+def studio_video(db, request, row, sources=None):
+    result = urls(request, row, private=True)
+    if row["status"] in {"APPROVED", "SCHEDULED", "PUBLISHED"}:
+        result["approval_paused"] = not source_allowed(db, row, sources)
+    return result
 
 
 def eligible(video, allowed, profile=None):
@@ -87,7 +108,7 @@ def require_visible(db, uid, profile=None):
     for table, label in (("languages", row["language"]), ("categories", row["category"])):
         entry = db.get(table, label)
         allowed[table] = {label} if entry and entry.get("active") is True else set()
-    check(eligible(row, allowed, profile), "Video unavailable", 404)
+    check(eligible(row, allowed, profile) and source_allowed(db, row), "Video unavailable", 404)
     return row
 
 

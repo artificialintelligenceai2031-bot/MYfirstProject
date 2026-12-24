@@ -6,6 +6,10 @@ Android-first animated learning platform in development. Start with [the project
 
 [Desktop browser layout](design-assets/viewer.png)
 
+## Before enabling viewing or uploads
+
+Follow the [country access and recovery guide](documentation/markets.md). Cloud viewing starts closed. Guest, family and creator access have separate approvals. Existing creators and their previously approved lessons need fresh review when migrating. Keep the local preview private.
+
 ## Local guest experience
 
 Use Python 3.12, FFmpeg with ffprobe, and Node 24. From the repository root in two terminals:

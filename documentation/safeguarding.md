@@ -22,7 +22,7 @@ Use only synthetic accounts in isolated staging until the external verifier, leg
 4. Test revocation from **Users** while another device is playing. Verify that profile, feed, media, bookmark and time-report requests are denied. A foreground client may take until its next check to discard cached material. Confirm withdrawal and account deletion remain available with a recent sign-in.
 5. Close and reopen the test country. Confirm that an old consent request fails and the adult must review the notice again. Repeat after renewing an expired guardian decision. Confirm each action in **Audit Logs**. Roll back an affected market by disabling it and keeping older clients and APIs out of service.
 
-The country is assigned to the family through the independent review. This does not locate a device, enforce travel restrictions or limit guest and creator distribution. Verify those controls separately before launch. A family approval covers the verified account. Review whether each intended market also requires individual child records.
+The country is assigned to the family through the independent review. Cloud viewing also checks an estimated network region. Follow the [country checks](markets.md) for travel, guest viewing and creator access before launch. A family approval covers the verified account. Review whether each intended market also requires individual child records.
 
 ## Check child access after switching devices
 

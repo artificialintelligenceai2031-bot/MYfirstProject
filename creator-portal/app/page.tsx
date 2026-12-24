@@ -27,13 +27,13 @@ function CreatorStudio() {
       {creator && <>
         <dt>Country</dt><dd>{creator.country}</dd>
         <dt>Profile</dt><dd>{creator.teacher ? 'Teacher' : 'Creator'}</dd>
-        <dt>Creator review</dt><dd><Status value={creator.status}/></dd>
+        <dt>Creator review</dt><dd><Status value={creator.status==='APPROVED'&&!account.roles.includes('creator')?'Approval paused':creator.status}/></dd>
       </>}
     </dl>
     <p>For safety, a reviewer must verify changes to your adult or creator status. Use the refresh button after verification.</p>
     <button className="secondary" onClick={() => go('Help and Support')}>View support guide</button>
   </div>
-  if (!account.adult_verified || creator?.status !== 'APPROVED') return <Registration/>
+  if (!account.adult_verified || creator?.status !== 'APPROVED' || !account.roles.includes('creator')) return <Registration/>
   switch (page) {
     case 'Upload Video': return <Editor/>
     case 'Bulk Upload': return <Editor bulk/>
@@ -74,6 +74,10 @@ function Registration() {
     <p>Account ID · <strong>{account.uid}</strong></p>
     <div className="actions"><button onClick={refresh}>Check status</button><button className="secondary" onClick={() => go('Help and Support')}>Get help</button></div>
   </div>
+  if (creator?.status === 'APPROVED') return <div className="panel space-y-4">
+    <h2>Creator access paused</h2>
+    <p>Your country and creator approval must both be current. Contact your reviewer before uploading again.</p>
+    <button onClick={refresh}>Check status</button></div>
   if (creator?.status === 'PENDING') return <div className="panel space-y-4"><h2>Registration under review</h2>
     <p>Thanks, {creator.name}. A reviewer needs to approve your application before you can upload videos.</p>
     <button onClick={refresh}>Check status</button></div>
@@ -85,6 +89,7 @@ function Registration() {
     },'Application submitted for review.')
   }}>
     <h2>Set up your creator profile</h2>
+    <p>Applications are available only in countries open to creators.</p>
     {creator?.status === 'REJECTED' && <Alert>{creator.reason || 'Registration declined.'}</Alert>}
     <div className="form-grid">
       <label>Public creator name<input required maxLength={120} name="name" defaultValue={creator?.name}/></label>
@@ -161,7 +166,8 @@ function VideoCard({video:v}:{video:Video}) {
         <label>Why should this decision be reviewed?<textarea name="reason" required maxLength={500}/></label>
         <button disabled={busy}>Send appeal</button>
       </form></details>}
-    {v.status === 'APPROVED' && <form className="actions items-end" onSubmit={e => {
+    {v.approval_paused && <Alert>Release paused. Ask your reviewer to review this lesson again.</Alert>}
+    {v.status === 'APPROVED' && !v.approval_paused && <form className="actions items-end" onSubmit={e => {
       e.preventDefault()
       const time = new Date(String(new FormData(e.currentTarget).get('time')))
       run(async () => { await request(token,'/creator'+path+'/schedule','POST',{scheduled_at:time.toISOString()}) },'Publication scheduled.')

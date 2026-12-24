@@ -7,8 +7,8 @@ from typing import Literal
 
 from fastapi import APIRouter, Request
 
-from access import DB, FAMILY_NOTICE, Paging, User, family_access, intended_id, settings
-from catalog import active_profile, allowed_catalog, eligible, owned_profile, require_visible, urls
+from access import DB, FAMILY_NOTICE, Paging, User, approved_creator, family_access, intended_id, settings
+from catalog import active_profile, allowed_catalog, eligible, owned_profile, require_visible, source_allowed, urls
 from models import Bookmark, Comment, Consent, Profile, Reaction, Report, ScreenTime, Settings, SettingsUpdate
 from storage import check, key, now
 
@@ -25,7 +25,7 @@ def me(user: User, db: DB):
     access = family_access(db, account)
     if access["consent"]:
         roles.add("parent")
-    if creator and creator["status"] == "APPROVED":
+    if approved_creator(db, creator):
         roles.add("creator")
         if creator["teacher"]:
             roles.add("teacher")
@@ -184,7 +184,9 @@ def bookmarks(request: Request, user: User, db: DB, page: Paging):
     check(not settings(db)["maintenance"], "We'll be back soon", 503)
     allowed = allowed_catalog(db)
     videos = [db.get("videos", r["video_id"]) for r in db.rows("bookmarks", profile_id=profile["id"])]
-    return page([v for v in videos if eligible(v, allowed, profile)], lambda v: urls(request, v, saved=True))
+    sources = {}
+    return page([v for v in videos if eligible(v, allowed, profile) and source_allowed(db, v, sources)],
+                lambda v: urls(request, v, saved=True))
 
 
 def comments_allowed(db, uid, profile):
@@ -224,7 +226,7 @@ def comments(uid: str, request: Request, user: User, db: DB, page: Paging):
 
 @router.post("/videos/{uid}/report")
 def report(uid: str, data: Report, request: Request, user: User, db: DB):
-    row = require_visible(db, uid, active_profile(db, request, user, required=False))
+    row = require_visible(db, uid, active_profile(db, request, user, required=False, reporting=True))
     if data.urgent:
         db.put("videos", {**row, "status": "QUARANTINED", "reason": "Safety review required"})
         db.audit("report", "safety.hold", uid)

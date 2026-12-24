@@ -207,11 +207,27 @@ Live credit data was unavailable. No new paid services were configured.
 - Planning estimate is **75% complete and 25% remaining**. This is a judgment based on the added guardian review workflow, family country enforcement, versioned consent renewal and recovery controls. It is not an independent audit or permission to launch. No external verifier, live Google identity, real family data or physical phone was used.
 - Roll out the API and clients together. Old adult-only approvals and 2026-01 consent no longer unlock existing child profiles. See documentation/safeguarding.md for independent review and migration. No countries are open by default. Keep public distribution disabled until launch reviews are complete.
 
+## Guest and creator enforcement checkpoint
+
+- Added independent guest and creator approvals alongside family controls. Cloud viewer requests require a configured region. Reports and family withdrawal remain available. Closing a creator country hides its lessons and pauses scheduled releases. Reopening requires fresh creator and lesson decisions.
+- The first API run passed 62 tests with eight emulator-only skips, including direct media links, independent viewer permissions and creator reapproval. No country has been enabled.
+
+## Viewer and studio controls checkpoint
+
+- Added separate country switches in Admin Studio, paused creator access with a reapproval path, and a regional denial screen with retry and parent access. The API edge template rejects caller-supplied region headers and requires an explicitly reviewed country list.
+- All 10 mock Terraform plans and seven Admin Studio tests passed. The initial Android debug build and web build passed. The phone-width Chromium test verified that a blocked guest can still open settings and can retry playback when access returns. Live routing is still unverified.
+
+## Release access and recovery checkpoint
+
+- Added visible holds in both studios and excluded held releases from creator publication counts. Verified that a new individual lesson review restores only that item. HTTP 451 now stops adaptive streaming without switching quality or falling back to MP4. Documented migration, rollback and live staging checks in [country access and recovery](documentation/markets.md).
+- Local verification included 62 API tests, 54 Firestore emulator cases, seven Admin Studio tests, five Creator Studio tests, 37 browser checks and a separate denied-stream test. The web and studio builds, Android debug assembly, unit test compilation, caption checks and 10 mock infrastructure plans passed. The refreshed private preview returned six lessons on port 3000.
+- **80% complete and 20% remaining** is the current planning estimate. The increase reflects guest viewing restrictions, creator eligibility, enforcement on publication and media, recovery controls and client testing. There is no independent launch assessment. No paid service, live deployment or country activation was performed.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.
-2. Follow README.md and test playback, five distinct guest videos, reporting, parental consent, time limits and profile switching on an emulator and a low-memory device. The APK has only been built locally. No physical-device test or release signing yet.
+2. Follow README.md and test playback, five distinct guest videos, reporting, parental consent, time limits and profile switching on an emulator and a low-memory device. The offline demo covers five bundled clips. The connected app still needs physical-device tests and release signing.
 3. Exercise a private upload through the scanner, review, approval, HLS playback and emergency removal. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Verify deployment assumptions and actual pricing. Validate automation against sandbox providers before enabling it.
-4. Validate the shared timer and the new family access workflow with external verification in staging. Confirm the scope of guardian authority per child, define guest and creator market enforcement, and complete child safety review, licensing, accessibility and supervised usability checks before release. Review all policy drafts. The six bundled development lessons require human sign-off before any public use.
+4. Validate the shared timer and the new family access workflow with external verification in staging. Confirm the scope of guardian authority per child, validate trusted region injection, origin isolation, creator migration and guest controls in staging, and complete child safety review, licensing, accessibility and supervised usability checks before release. Review all policy drafts. The six bundled development lessons require human sign-off before any public use.
 
 This is an initial development build. Google login, live moderation, cloud integration, store submission and public access have not been validated end to end. See documentation/quality.md and documentation/release.md.

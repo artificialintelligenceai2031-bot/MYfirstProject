@@ -29,7 +29,7 @@ Every record carries a string id. The following describes implemented data, incl
 | child_profiles | Owner UID, nickname, avatar, age group, optional grade, languages, topics and nested parental settings |
 | creators, teachers | Registration, country, status and review decision keyed by UID |
 | video_assets, videos | Upload owner, byte offsets and type. Video creator_id, status, approved_by, publication times, asset reference, metadata and optional quiz |
-| categories, languages, curriculums, country_settings | Identifier, name and active flag. Active family countries also have a random family_epoch replaced on reopening |
+| categories, languages, curriculums, country_settings | Identifier, name and active flag. Guest and creator permissions use guest_enabled and creator_enabled. Reopening rotates the corresponding family_epoch or creator_epoch. Creator and lesson review records must match the current creator_epoch |
 | app_settings | Initialization marker and configuration including guest limit, maintenance and design choices |
 | reactions, bookmarks | Profile and video pair, reaction or saved state. Query by profile_id or video_id |
 | comments | Author, optional profile_id, video_id, text and moderation status |

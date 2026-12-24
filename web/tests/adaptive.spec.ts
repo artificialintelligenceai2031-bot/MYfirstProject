@@ -42,7 +42,7 @@ test('adaptive playback survives a dropped segment and resumes on MP4 after a me
  await expect.poll(()=>video.evaluate(v=>v.currentSrc.endsWith('moon.mp4')&&!v.paused&&v.currentTime>6&&!!v.textTracks[0]?.activeCues?.length)).toBe(true)
 })
 
-for(const status of [401,403,404,410]){
+for(const status of [401,403,404,410,451]){
  test(`HLS segment HTTP ${status} stops all qualities until an explicit retry`,async({page})=>{
   await page.route('**/api/v1/feed',async route=>{
    const response=await route.fetch()

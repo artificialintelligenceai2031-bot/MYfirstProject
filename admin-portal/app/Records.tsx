@@ -1,7 +1,7 @@
 import { useState, ReactNode } from 'react'
 import { useStudio, useData, Empty, Pagination, Entry, Creator, Status, List, Loading, request, Alert, ageLabel, ages, Config } from '@pibzu/studio-ui'
 import { LinkedVideo } from './Review'
-import { guardianApproval, isAdmin } from './logic'
+import { catalogPayload, guardianApproval, isAdmin } from './logic'
 
 type Row = {id:string}
 type RecordListProps<T extends Row> = {
@@ -73,10 +73,10 @@ export function Users() {
 
 export function Creators({teacher=false}:{teacher?:boolean}) {
   const {run,busy,token,account} = useStudio()
-  return <Records<Creator> collection={teacher?'teachers':'creators'} stages={teacher?undefined:['PENDING','APPROVED','REJECTED']}>{row => <>
+  return <Records<Creator & {access_active:boolean}> collection={teacher?'teachers':'creators'} stages={teacher?undefined:['PENDING','APPROVED','REJECTED']}>{row => <>
     <div className="actions justify-between">
       <div><h3>{row.name}</h3><p className="mt-2">{row.country} · {row.teacher?'Teacher':'Creator'} · {row.id}</p></div>
-      <Status value={row.status}/>
+      <Status value={row.status==='APPROVED'&&!row.access_active?'Approval paused':row.status}/>
     </div>
     {row.reason && <p>{row.reason}</p>}
     {row.id !== account.uid && <form className="space-y-3" key={row.status} onSubmit={e => {
@@ -84,7 +84,7 @@ export function Creators({teacher=false}:{teacher?:boolean}) {
       const form = new FormData(e.currentTarget)
       const reject = form.get('decision') === 'reject'
       const reason = String(form.get('reason')).trim()
-      if (!confirm(reject ? 'Reject this creator and quarantine any active videos?' : 'Approve this verified adult for uploads?')) return
+      if (!confirm(reject ? 'Reject this creator and quarantine any active videos?' : 'Confirm eligibility and country '+row.country+' for uploads?')) return
       run(async () => { await request(token,'/admin/creators/'+encodeURIComponent(row.id)+(reject?'/reject':'/approve'),'POST',{reason}) },'Creator status updated.')
     }}>
       <details>
@@ -92,12 +92,12 @@ export function Creators({teacher=false}:{teacher?:boolean}) {
         <div className="form-grid">
           <label>Decision<select name="decision" defaultValue="" required>
             <option value="">Select a decision</option>
-            {row.status !== 'APPROVED' && <option value="approve">Approve</option>}
+            {!row.access_active && <option value="approve">{row.status==='APPROVED'?'Reapprove':'Approve'}</option>}
             <option value="reject">Reject</option>
           </select></label>
           <label>Reason for decision<input required name="reason" maxLength={500}/></label>
         </div>
-        <label className="check my-3"><input type="checkbox" required/>I checked this creator’s eligibility and any teaching credentials independently.</label>
+        <label className="check my-3"><input type="checkbox" required/>I checked this creator’s country, eligibility and any teaching credentials independently.</label>
         <button disabled={busy}>Submit decision</button>
       </details>
     </form>}
@@ -148,20 +148,20 @@ export function Audit() {
 export function Catalog({collection}:{collection:'categories'|'languages'|'curriculums'|'country_settings'}) {
   const {account,run,busy,token} = useStudio()
   const admin = isAdmin(account.roles)
-  type CatalogRow = Entry & {family_epoch?:string}
+  type CatalogRow = Entry & {family_epoch?:string,guest_enabled?:boolean,creator_enabled?:boolean}
   const enabled=(row:CatalogRow)=>row.active&&(collection!=='country_settings'||!!row.family_epoch)
   function form(row?:CatalogRow) {
-    return <form className="space-y-4" key={row?.name} onSubmit={e => {
+    return <form className="space-y-4" key={JSON.stringify(row)} onSubmit={e => {
       e.preventDefault()
       const element = e.currentTarget
       const values = new FormData(element)
       const key = row?.id || String(values.get('key')).trim()
       if(!confirm(collection==='country_settings'
-        ? values.has('active')?'Enable family access for this reviewed country?':'Close family access here? Reopening requires fresh parental consent.'
+        ? 'Save access for '+key+'? Closing family access requires fresh consent on reopening. Closing creator access hides lessons and requires new creator and lesson reviews.'
         :'Save this catalog entry? Inactive languages and categories hide linked videos.')) return
       run(async () => {
         if(!key || ['.','..'].includes(key) || key.includes('/')) throw new Error('Enter a valid ID.')
-        await request(token,'/admin/'+collection+'/'+encodeURIComponent(key),'PUT',{name:values.get('name'),active:values.has('active')})
+        await request(token,'/admin/'+collection+'/'+encodeURIComponent(key),'PUT',catalogPayload(collection,values))
         if(!row) element.reset()
       },'Catalog updated.')
     }}>
@@ -170,16 +170,22 @@ export function Catalog({collection}:{collection:'categories'|'languages'|'curri
           <input required name="key" maxLength={120} pattern={collection==='languages'?'[a-z]{2,3}(-[A-Za-z0-9]{2,8})*':collection==='country_settings'?'[A-Z]{2}':undefined}/></label>}
         <label>English display name<input name="name" required maxLength={120} defaultValue={row?.name}/></label>
       </div>
-      <label className="check"><input name="active" type="checkbox" defaultChecked={row?enabled(row):collection!=='country_settings'}/>Active</label>
+      <label className="check"><input name="active" type="checkbox" defaultChecked={row?enabled(row):collection!=='country_settings'}/>{collection==='country_settings'?'Families':'Active'}</label>
+      {collection==='country_settings' && <>
+        <label className="check"><input name="guest_enabled" type="checkbox" defaultChecked={!!row?.guest_enabled}/>Guest viewing</label>
+        <label className="check"><input name="creator_enabled" type="checkbox" defaultChecked={!!row?.creator_enabled}/>Creators and their lessons</label>
+      </>}
       <button disabled={busy}>Save entry</button>
     </form>
   }
   return <>
-    {collection==='country_settings' && <p>Only enable a country after legal and operational review. This controls verified family accounts. Guest and creator access require separate release controls.</p>}
+    {collection==='country_settings' && <p>Only enable a country after legal and operational review. Review each option separately. Viewing also requires approval at the network edge.</p>}
     {admin && <details className="panel mb-5"><summary>Add or update by ID</summary>{form()}</details>}
     <Records<CatalogRow> collection={collection}>{row => <>
       <div className="actions justify-between">
-        <div><h3>{row.name}</h3><p>ID · {row.id}</p></div><Status value={enabled(row)?'Active':'Inactive'}/>
+        <div><h3>{row.name}</h3><p>ID · {row.id}</p></div>{collection==='country_settings'
+          ? <p>Families {enabled(row)?'on':'off'} · Guests {row.guest_enabled?'on':'off'} · Creators {row.creator_enabled?'on':'off'}</p>
+          : <Status value={enabled(row)?'Active':'Inactive'}/>}
       </div>
       {admin && <details><summary>Edit entry</summary>{form(row)}</details>}
     </>}</Records>

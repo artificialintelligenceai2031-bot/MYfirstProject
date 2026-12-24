@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -18,6 +19,35 @@ firebase_lock = threading.Lock()
 
 
 FAMILY_NOTICE = "family-2"
+
+
+def viewing_market(db, request, child):
+    """Only the restricted API load balancer may supply the viewer region in production."""
+    countries = os.getenv("PIBZU_EDGE_COUNTRIES", "")
+    cloud = os.getenv("K_SERVICE") or os.getenv("PIBZU_PUBLIC_URL") or (
+        os.getenv("PIBZU_FIRESTORE") == "1" and not os.getenv("FIRESTORE_EMULATOR_HOST"))
+    if not cloud and not countries:
+        return  # Local development and isolated emulator.
+    values = request.headers.getlist("X-Pibzu-Region")
+    code = values[0] if len(values) == 1 else ""
+    message = "Viewing unavailable in this region"
+    check(re.fullmatch("[A-Z]{2}", code) and code not in {"XX", "ZZ"}
+          and code in countries.split(","), message, 451)
+    row = db.get("country_settings", code) or {}
+    allowed = row.get("active") is True and row.get("family_epoch") if child else row.get("guest_enabled") is True
+    check(allowed, message, 451)
+
+
+def creator_market(db, country):
+    market = db.get("country_settings", country) if country else None
+    return market.get("creator_epoch") if market and market.get("creator_enabled") is True else None
+
+
+def approved_creator(db, row):
+    if not row or row.get("status") != "APPROVED":
+        return False
+    epoch = creator_market(db, row.get("country"))
+    return bool(epoch and row.get("creator_epoch") == epoch)
 
 
 def family_access(db, account):
@@ -94,7 +124,7 @@ class Principal:
             return {"name": "Pibzu Studio"}
         self.adult(db)
         row = db.get("creators", self.uid)
-        check(row and row["status"] == "APPROVED", "Creator verification required")
+        check(approved_creator(db, row), "Current creator and country approval required")
         return row
 
 

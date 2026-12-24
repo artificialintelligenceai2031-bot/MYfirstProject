@@ -47,6 +47,7 @@ function Review({video:v}: {video:Video}) {
       <div><h3>{v.title}</h3><p className="mt-2">{v.creator_name} · {ageLabel(v.age_group)} · {v.category} · {v.language}</p></div>
       <Status value={v.status}/>
     </div>
+    {v.approval_paused && <Alert>Release paused. Verify the creator, then quarantine this lesson and retry review before publishing.</Alert>}
     {v.scheduled_at && <p>Scheduled for {new Date(v.scheduled_at).toLocaleString('en')}</p>}
     {v.reason && <Alert>{v.reason}</Alert>}
     <button className="secondary" aria-expanded={expanded} onClick={() => toggle(!expanded)}>{expanded?'Close review':'Review video'}</button>
@@ -75,7 +76,7 @@ function Review({video:v}: {video:Video}) {
         <button disabled={busy}><ShieldCheck size={18}/>Approve video</button>
       </form>}
       {actions.retry && <button disabled={busy} onClick={() => act('retry')}>Retry safety checks</button>}
-      {actions.publish && <div className="space-y-5">
+      {actions.publish && !v.approval_paused && <div className="space-y-5">
         <h3>Publishing</h3>
         <form className="actions items-end" onSubmit={e => {
           e.preventDefault()

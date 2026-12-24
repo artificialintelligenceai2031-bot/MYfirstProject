@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {Heart,Bookmark,Ellipsis,Search,ChevronDown,ChevronRight,BookOpen,Compass,House,UserRound,LockKeyhole,Flag,X,Sparkles,Play,Check,Share2,ArrowRight,Lightbulb,ListVideo,MessageCircle,ShieldCheck,Sun,Globe} from 'lucide-react'
 import {Family} from './family'
 import {Player,time} from './Player'
-import {useAsset,request,syncTime,finishViewing,type Page,type Video,type Profile,type Config,type Label} from './api'
+import {ViewingUnavailable,useAsset,request,syncTime,finishViewing,type Page,type Video,type Profile,type Config,type Label} from './api'
 import '@fontsource-variable/nunito'
 import './style.css'
 
@@ -144,7 +144,7 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
     history.replaceState({},'',location.pathname)
    }
    setLanguages(l.items);setClips(feed.items);setTotal(feed.total);setConf(config)
-  }).catch(()=>{if(!done)setError('Oops! You’re offline. Let’s try again.')}).finally(()=>{if(!done)load(false)})
+  }).catch(e=>{if(!done)setError(e instanceof ViewingUnavailable?e.message:'Oops! You’re offline. Let’s try again.')}).finally(()=>{if(!done)load(false)})
   return ()=>{done=true}
  },[profile,reset])
  async function run(task:()=>Promise<void>){

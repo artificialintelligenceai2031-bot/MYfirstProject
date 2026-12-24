@@ -85,3 +85,17 @@ test('an unanswered visibility check stops a looping video until explicit retry'
   await page.getByRole('button',{name:'Try Again'}).click()
   await expect(page.getByRole('button',{name:'Pause video'})).toBeVisible()
 })
+
+test('regional restrictions leave parent access and a working retry',async({page})=>{
+  const feed='**/api/v1/feed'
+  await page.route(feed,route=>route.fulfill({status:451,json:{detail:'Unavailable'}}))
+  await page.goto('/')
+  await expect(page.getByText('Viewing is unavailable in this region.')).toBeVisible()
+  await expect(page.locator('video')).toHaveCount(0)
+  await page.getByRole('button',{name:'Profile and settings'}).click()
+  await expect(page.getByRole('button',{name:'Parent area'})).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.unroute(feed)
+  await page.getByRole('button',{name:'Try Again'}).click()
+  await expect(page.locator('video')).toHaveJSProperty('paused',false)
+})

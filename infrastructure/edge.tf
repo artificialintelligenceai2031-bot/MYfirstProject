@@ -9,8 +9,8 @@ resource "google_cloud_run_v2_service_iam_member" "public_edge" {
   member   = "allUsers"
   lifecycle {
     precondition {
-      condition     = var.public_launch_approved && var.app_check && local.has_review && (each.key != "api" || var.api_url == "https://${each.value}")
-      error_message = "Public exposure requires explicit owner signoff, App Check, a review endpoint and matching API host."
+      condition     = var.public_launch_approved && var.app_check && local.has_review && (each.key != "api" || (length(var.viewer_countries) > 0 && var.api_url == "https://${each.value}"))
+      error_message = "Public exposure requires explicit owner signoff, App Check, a review endpoint and matching API host with reviewed viewer countries."
     }
   }
 }
@@ -32,6 +32,14 @@ resource "google_compute_security_policy" "edge" {
     match {
       versioned_expr = "SRC_IPS_V1"
       config { src_ip_ranges = ["*"] }
+    }
+  }
+  rule {
+    # Reject caller-provided region headers before the load balancer adds its own.
+    priority = 900
+    action   = "deny(403)"
+    match {
+      expr { expression = "has(request.headers['x-pibzu-region'])" }
     }
   }
   rule {
@@ -62,7 +70,8 @@ resource "google_compute_backend_service" "edge" {
   security_policy       = google_compute_security_policy.edge[0].id
   backend { group = google_compute_region_network_endpoint_group.run[each.key].id }
   # Bypass cache for all API and media requests to preserve moderation revocation.
-  enable_cdn = each.key != "api"
+  custom_request_headers = each.key == "api" ? ["X-Pibzu-Region:{client_region}"] : []
+  enable_cdn             = each.key != "api"
   dynamic "cdn_policy" {
     for_each = each.key != "api" ? [1] : []
     content {

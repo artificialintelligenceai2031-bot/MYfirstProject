@@ -9,8 +9,8 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 import media
-from access import DB, Paging, User, base_url, intended_id, settings
-from catalog import allowed_catalog, urls
+from access import DB, Paging, User, base_url, creator_market, intended_id, settings
+from catalog import allowed_catalog, source_allowed, studio_video, urls
 from models import Creator, Metadata, Report, Schedule, Upload
 from storage import check, key, now, unit
 
@@ -21,6 +21,7 @@ processors = BoundedSemaphore(2)
 @router.post("/creators/register")
 def register(data: Creator, user: User, db: DB):
     user.adult(db)
+    check(creator_market(db, data.country), "Creator registration closed for this country", 403)
     current = db.get("creators", user.uid)
     check(not current or current["status"] == "REJECTED", "Already registered", 409)
     db.audit(user.uid, "creator.register", user.uid)
@@ -31,14 +32,17 @@ def register(data: Creator, user: User, db: DB):
 def owned_videos(request: Request, user: User, db: DB, page: Paging, status: str = ""):
     user.creator(db)
     rows = db.rows("videos", creator_id=user.uid)
+    sources = {}
     return page([v for v in rows if not status or v["status"] == status],
-                lambda row: urls(request, row, private=True))
+                lambda row: studio_video(db, request, row, sources))
 
 
 @router.get("/creator/analytics")
 def analytics(user: User, db: DB):
     user.creator(db)
-    videos = [r for r in db.rows("videos", creator_id=user.uid) if r["status"] == "PUBLISHED"]
+    sources = {}
+    videos = [r for r in db.rows("videos", creator_id=user.uid)
+              if r["status"] == "PUBLISHED" and source_allowed(db, r, sources)]
     counts = {"published": len(videos)}
     for table in ("reactions", "bookmarks", "comments"):
         counts[table] = sum(1 for v in videos for r in db.rows(table, video_id=v["id"])
@@ -164,6 +168,7 @@ def appeal(uid: str, request: Request, data: Report, user: User, db: DB):
 def schedule(db, user, row, data):
     check(not settings(db)["stop_publishing"], "Publishing is paused", 409)
     check(row["status"] == "APPROVED", "Human approval required", 409)
+    check(source_allowed(db, row), "Creator or lesson review required", 409)
     when = data.scheduled_at.astimezone(timezone.utc).isoformat()
     check(when > now(), "Choose a future time", 422)
     db.audit(user.uid, "video.schedule", row["id"])

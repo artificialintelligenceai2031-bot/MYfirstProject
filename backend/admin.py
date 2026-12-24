@@ -5,8 +5,8 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, Request
 
-from access import DB, Paging, User, intended_id, settings
-from catalog import allowed_catalog, urgent_hold, urls
+from access import DB, Paging, User, approved_creator, creator_market, intended_id, settings
+from catalog import allowed_catalog, source_allowed, studio_video, urgent_hold, urls
 from creator import schedule
 from models import Catalog, Config, Decision, GuardianReview, Job, JobStatus, Schedule
 from storage import check, key, now
@@ -30,7 +30,10 @@ def records(collection: Resource, request: Request, user: User, db: DB, page: Pa
     check(user.admin or (user.reviewer and collection in {"videos","reports","comments","categories","languages"}))
     rows = db.rows(collection, **({"status": status} if status else {}))
     if collection == "videos":
-        return page(rows, lambda row: urls(request, row, private=True))
+        sources = {}
+        return page(rows, lambda row: studio_video(db, request, row, sources))
+    if collection in {"creators", "teachers"}:
+        return page(rows, lambda row: {**row, "access_active": approved_creator(db, row)})
     if collection == "comments":
         return page(rows, lambda row: {k:v for k,v in row.items() if k not in ("profile_id","author")})
     return page(rows)
@@ -49,15 +52,25 @@ def configure(data: Config, user: User, db: DB):
 def catalog_update(collection: CatalogName, uid: str, data: Catalog, user: User, db: DB):
     check(user.admin)
     check(len(uid) <= 120 and uid == uid.strip(), "Invalid catalog ID", 422)
-    row = data.model_dump()
-    if collection == "country_settings":
-        check(re.fullmatch("[A-Z]{2}", uid) and "active" in data.model_fields_set,
+    row = data.model_dump(include={"name", "active"})
+    if collection != "country_settings":
+        check(not ({"guest_enabled", "creator_enabled"} & data.model_fields_set), "Country options only", 422)
+    else:
+        check(re.fullmatch("[A-Z]{2}", uid) and uid not in {"XX","ZZ"} and "active" in data.model_fields_set,
               "Choose a two-letter country code and explicit status", 422)
         old = db.get(collection, uid) or {}
+        for channel in ("guest_enabled", "creator_enabled"):
+            previous = old.get(channel) is True
+            row[channel] = getattr(data, channel) if channel in data.model_fields_set else previous
+            if row[channel] != previous:
+                db.audit(user.uid, channel + (".open" if row[channel] else ".close"), uid)
+        if row["creator_enabled"]:
+            row["creator_epoch"] = old.get("creator_epoch") or key()
         # Reopening a country must not reactivate old consent. Renaming it is harmless.
         if data.active:
             row["family_epoch"] = old.get("family_epoch") or key()
-        db.audit(user.uid, "family.country.open" if data.active else "family.country.close", uid)
+        if bool(old.get("family_epoch")) != data.active:
+            db.audit(user.uid, "family.country.open" if data.active else "family.country.close", uid)
     db.audit(user.uid, collection+".update", uid)
     return db.put(collection, row, uid)
 
@@ -105,6 +118,9 @@ def creator_decision(uid: str, action: Literal["approve","reject"], user: User, 
     approved = action == "approve"
     if approved:
         check(db.get("users", uid, True)["adult_verified"], "Verify the adult first", 409)
+        epoch = creator_market(db, row["country"])
+        check(epoch, "Creator country is closed", 409)
+        row["creator_epoch"] = epoch
     updated = db.put("creators", {**row, "status": "APPROVED" if approved else "REJECTED",
                                   "reason": reason(action, data)})
     if row["teacher"] and approved:
@@ -160,12 +176,6 @@ def publish(db, user, row):
     return db.put("videos", {**row, "status":"PUBLISHED", "published_at":now()})
 
 
-def verified_source(db, row):
-    if not row.get("bundled") and not row.get("automation_source"):
-        creator = db.get("creators", row["creator_id"])
-        check(creator and creator["status"] == "APPROVED", "Creator approval required", 409)
-
-
 def moderate(uid, request, user, db, action, data):
     check(user.reviewer)
     row = db.get("videos", uid, True)
@@ -174,13 +184,16 @@ def moderate(uid, request, user, db, action, data):
     if action == "publish":
         check(user.admin)
         check(status == "APPROVED", "Approval required", 409)
-        verified_source(db, row)
+        check(source_allowed(db, row), "Current creator and lesson approval required", 409)
         return urls(request, publish(db, user, row), private=True)
     if action == "approve":
         check(user.uid != row["creator_id"], "Independent human review required")
         check(status == "HUMAN_REVIEW" and (row.get("asset_key") or row.get("bundled")),
               "Complete automated review first", 409)
-        verified_source(db, row)
+        if not row.get("bundled") and not row.get("automation_source"):
+            creator = db.get("creators", row["creator_id"])
+            check(approved_creator(db, creator), "Creator approval required", 409)
+            row["creator_epoch"] = creator["creator_epoch"]
         check(not urgent_hold(db, uid),
               "Resolve open safety incidents before approval", 409)
         row.update(approved_by=user.uid, approved_at=now())
@@ -265,8 +278,12 @@ def publish_due(user: User, db: DB):
     check(not settings(db)["stop_publishing"], "Publishing is paused", 409)
     due = [r for r in db.rows("videos", status="SCHEDULED") if r["scheduled_at"] <= now()]
     published = []
-    for row in sorted(due, key=lambda v: v["scheduled_at"])[:100]:
-        verified_source(db, row)
+    sources = {}
+    for row in sorted(due, key=lambda v: v["scheduled_at"]):
+        if len(published) >= 100:
+            break
+        if not source_allowed(db, row, sources):
+            continue
         publish(db, user, row)
         published.append(row["id"])
     return {"published":published, "remaining":len(due)-len(published)}
@@ -275,7 +292,7 @@ def publish_due(user: User, db: DB):
 @router.get("/admin/videos/{uid}")
 def review_video(uid: str, request: Request, user: User, db: DB):
     check(user.reviewer)
-    return urls(request, db.get("videos", uid, True), private=True)
+    return studio_video(db, request, db.get("videos", uid, True))
 
 
 @router.get("/admin/stats/usage")

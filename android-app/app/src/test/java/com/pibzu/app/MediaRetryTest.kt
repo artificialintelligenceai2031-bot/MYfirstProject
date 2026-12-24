@@ -14,7 +14,7 @@ class MediaRetryTest {
     }
 
     @Test fun noRetriesForDeniedRemovedOrInvalidMedia() {
-        for (status in listOf(401, 403, 404, 410, 416, 429)) {
+        for (status in listOf(401, 403, 404, 410, 416, 429, 451)) {
             assertEquals(C.TIME_UNSET, mediaRetryDelay(1, status, 0))
         }
         assertEquals(C.TIME_UNSET, mediaRetryDelay(1, null, C.TIME_UNSET))

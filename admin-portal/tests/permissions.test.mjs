@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {guardianApproval, isAdmin, videoActions, safeDesign, scheduleISO} from '../app/logic.ts'
+import {catalogPayload, guardianApproval, isAdmin, videoActions, safeDesign, scheduleISO} from '../app/logic.ts'
 
 test('only explicit admin roles grant administration', () => {
   for (const roles of [[], ['creator','teacher'], ['moderator'], ['not_admin']])
@@ -57,4 +57,18 @@ test('guardian decisions require independent confirmation, country and future ex
   assert.throws(()=>guardianApproval(data,now+86400000),/future/)
   data.set('country','India')
   assert.throws(()=>guardianApproval(data,now),/country/)
+})
+
+test('country switches are independent, default closed and stay out of other catalogs',()=>{
+  const form = new FormData()
+  form.set('name','Sample')
+  const base = {name:'Sample',active:false}
+  for(const guest_enabled of [true,false]) for(const creator_enabled of [true,false]){
+    for(const [key,on] of Object.entries({guest_enabled,creator_enabled})){
+      if(on) form.set(key,'on')
+      else form.delete(key)
+    }
+    assert.deepEqual(catalogPayload('country_settings',form),{...base,guest_enabled,creator_enabled})
+    assert.deepEqual(catalogPayload('languages',form),base)
+  }
 })

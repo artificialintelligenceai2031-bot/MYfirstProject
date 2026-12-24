@@ -1,5 +1,6 @@
 locals {
   api_config = {
+    PIBZU_EDGE_COUNTRIES      = contains(keys(var.edge_hosts), "api") ? join(",", sort(tolist(var.viewer_countries))) : ""
     GOOGLE_CLOUD_PROJECT      = var.project_id
     PIBZU_PUBLIC_URL          = var.api_url
     PIBZU_ORIGINS             = join(",", sort(tolist(var.origins)))

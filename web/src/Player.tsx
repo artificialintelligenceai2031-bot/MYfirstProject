@@ -123,7 +123,7 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
     if(done||denied.current)return
     // A denied segment can be nonfatal to HLS when another quality exists.
     // Stop the whole lesson before any rendition or MP4 fallback can load.
-    if([401,403,404,410].includes(e.response?.code??0)){
+    if([401,403,404,410,451].includes(e.response?.code??0)){
      denied.current=true
      pendingStart.current=false
      video.pause()

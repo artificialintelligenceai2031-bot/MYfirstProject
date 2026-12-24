@@ -49,6 +49,7 @@ export async function request<T>(path:string, body?:unknown,profile?:Profile,met
  const options=await headers(profile)
  if(body) options['Content-Type']='application/json'
  const res=await fetch(base+path,{method,signal,keepalive,headers:options,body:body?JSON.stringify(body):undefined})
+ if(res.status===451)throw new ViewingUnavailable('Viewing is unavailable in this region.')
  if(!res.ok)throw new Error(res.status===401?'Ask a parent to sign in again.':res.status===422?'Please check your choices.':'We couldn’t do that. Please try again.')
  return res.json()
 }
@@ -159,3 +160,5 @@ export function allowance(p:Profile,increment=0){
  const night=bedtime>wake_time?current>=bedtime||current<wake_time:current>=bedtime&&current<wake_time
  return !night && count+extra<daily_minutes*60
 }
+
+export class ViewingUnavailable extends Error {}

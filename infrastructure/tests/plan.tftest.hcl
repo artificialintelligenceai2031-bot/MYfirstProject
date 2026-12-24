@@ -35,9 +35,10 @@ run "private" {
 run "reject_unapproved_exposure" {
   command = plan
   variables {
-    images     = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
-    api_url    = "https://api.invalid"
-    edge_hosts = { api = "api.invalid" }
+    images           = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    api_url          = "https://api.invalid"
+    viewer_countries = ["US", "IN"]
+    edge_hosts       = { api = "api.invalid" }
   }
   expect_failures = [google_cloud_run_v2_service_iam_member.public_edge["api"]]
 }
@@ -47,6 +48,7 @@ run "approved_edge" {
   variables {
     images                 = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", creator = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/creator@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
     api_url                = "https://api.invalid"
+    viewer_countries       = ["US", "IN"]
     edge_hosts             = { api = "api.invalid", creator = "studio.invalid" }
     review_url             = "https://review.invalid"
     app_check              = true
@@ -58,6 +60,10 @@ run "approved_edge" {
   assert {
     condition     = google_service_account.scheduler[0].account_id != google_service_account.identity["automation"].account_id && google_cloud_scheduler_job.publish[0].http_target[0].oidc_token[0].audience == var.api_url
     error_message = "Use a dedicated scheduler identity and the canonical API audience."
+  }
+  assert {
+    condition     = local.api_config.PIBZU_EDGE_COUNTRIES == "IN,US" && contains(google_compute_backend_service.edge["api"].custom_request_headers, "X-Pibzu-Region:{client_region}") && anytrue([for r in google_compute_security_policy.edge[0].rule : r.priority == 900 && r.action == "deny(403)"])
+    error_message = "The API must receive only edge-supplied viewer regions and a reviewed country list."
   }
   assert {
     condition     = !google_compute_backend_service.edge["api"].enable_cdn && google_compute_backend_service.edge["creator"].enable_cdn
@@ -84,6 +90,7 @@ run "reject_edge_without_app_check" {
   variables {
     images                 = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
     api_url                = "https://api.invalid"
+    viewer_countries       = ["US", "IN"]
     edge_hosts             = { api = "api.invalid" }
     review_url             = "https://review.invalid"
     public_launch_approved = true
@@ -96,6 +103,7 @@ run "reject_edge_without_reviewer" {
   variables {
     images                 = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
     api_url                = "https://api.invalid"
+    viewer_countries       = ["US", "IN"]
     edge_hosts             = { api = "api.invalid" }
     app_check              = true
     public_launch_approved = true
@@ -111,4 +119,23 @@ run "reject_private_scheduler" {
     schedule_due = true
   }
   expect_failures = [google_cloud_scheduler_job.publish[0]]
+}
+
+run "reject_unknown_region" {
+  command = plan
+  variables { viewer_countries = ["ZZ"] }
+  expect_failures = [var.viewer_countries]
+}
+
+run "reject_edge_without_viewer_markets" {
+  command = plan
+  variables {
+    images                 = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    api_url                = "https://api.invalid"
+    edge_hosts             = { api = "api.invalid" }
+    review_url             = "https://review.invalid"
+    app_check              = true
+    public_launch_approved = true
+  }
+  expect_failures = [google_cloud_run_v2_service_iam_member.public_edge["api"]]
 }

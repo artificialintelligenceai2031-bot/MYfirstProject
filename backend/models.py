@@ -168,6 +168,8 @@ class Metadata(Model):
 class Catalog(Model):
     name: Label
     active: bool = Field(True, strict=True)
+    guest_enabled: bool = Field(False, strict=True)
+    creator_enabled: bool = Field(False, strict=True)
 
 
 class Schedule(Model):

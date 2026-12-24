@@ -26,7 +26,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setenv("PIBZU_DB", str(tmp_path / "test.sqlite"))
     monkeypatch.setenv("PIBZU_TRUSTED_CATALOG", "1")
     monkeypatch.setenv("PIBZU_MEDIA_DIR", str(tmp_path / "store"))
-    for name in ("PIBZU_FIRESTORE", "PIBZU_MEDIA_BUCKET", "PIBZU_REVIEW_URL", "K_SERVICE", "PIBZU_PUBLIC_URL"):
+    for name in ("PIBZU_FIRESTORE", "PIBZU_MEDIA_BUCKET", "PIBZU_REVIEW_URL", "K_SERVICE", "PIBZU_PUBLIC_URL", "PIBZU_EDGE_COUNTRIES"):
         monkeypatch.delenv(name, raising=False)
     if os.getenv("PIBZU_TEST_FIRESTORE") == "1":
         # Never use a real project, ADC, or a user-specified endpoint in this suite.
@@ -242,7 +242,14 @@ def check_media(client, links, status, headers=None):
             assert "content-range" not in response.headers
 
 
+def country(client, *, creator=False, guest=False, family=False, code="IN"):
+    return client.put("admin/country_settings/"+code, json={
+        "name":code, "active":family, "guest_enabled":guest, "creator_enabled":creator})
+
+
 def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
+    sign_in("review", "admin")
+    assert country(client, creator=True).status_code == 200
     sign_in("author")
     profile = {"country":"IN","name":"Animation Club","copyright":True,"policy":True}
     assert client.post("creators/register", json=profile).json()["status"] == "PENDING"
@@ -346,6 +353,13 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     public = client.get(url).json()
     assert "evidence" not in public and "upload_id" not in public and "asset_key" not in public
     check_media(client, links, 206)
+    with monkeypatch.context() as patch:
+        patch.setenv("PIBZU_EDGE_COUNTRIES", "IN")
+        check_media(client, links, 451, {"X-Pibzu-Region":"IN"})
+        sign_in("review", "admin")
+        assert country(client, creator=True, guest=True).status_code == 200
+        app.dependency_overrides.clear()
+        check_media(client, links, 206, {"X-Pibzu-Region":"IN"})
     sign_in("review", "admin")
     authorize_family(client)
     pid = client.post("profiles", json={"nickname":"Pibu","age_group":"6-8","avatar":"bee"}).json()["id"]
@@ -843,3 +857,114 @@ def test_guardian_reapproval_cannot_reuse_earlier_permission(client):
     assert client.post("consents", json=grant_payload(fresh)).status_code == 401
     sign_in("family")
     assert client.post("consents", json=grant_payload(fresh)).status_code == 200
+
+
+def test_closed_guest_market_covers_direct_links_and_preserves_safety(client, monkeypatch):
+    moon = client.get("videos/moon").json()
+    monkeypatch.setenv("K_SERVICE", "pibzu-api")
+    allowed = {"X-Pibzu-Region": "IN"}
+    assert client.get("feed", headers=allowed).status_code == 451
+    monkeypatch.setenv("PIBZU_EDGE_COUNTRIES", "IN,US")
+    sign_in("lead", "admin")
+    assert country(client, guest=True).status_code == 200
+    assert country(client, guest=True, code="GB").status_code == 200
+    app.dependency_overrides.clear()
+    for headers in ({}, {"Accept-Language":"en-IN","X-Country":"IN"},
+                    {"X-Pibzu-Region":"GB"}, {"X-Pibzu-Region":"in"},
+                    {"X-Pibzu-Region":"IN,US"}, {"X-Pibzu-Region":"US"},
+                    [("X-Pibzu-Region","IN"),("X-Pibzu-Region","IN")]):
+        assert client.get("feed", headers=headers).status_code == 451
+    targets = ["feed","search?q=moon","videos/moon",moon["video_url"],moon["subtitle_url"],moon["thumbnail_url"]]
+    for path in targets:
+        assert client.get(path, headers=allowed).status_code == 200
+    sign_in("lead", "admin")
+    assert country(client).status_code == 200
+    app.dependency_overrides.clear()
+    for path in targets:
+        response = client.get(path, headers={**allowed, "Range":"bytes=0-4"})
+        assert response.status_code == 451 and response.headers["cache-control"] == "private, no-store"
+    assert client.post("videos/moon/report", json={"reason":"Safety review","urgent":True}).status_code == 200
+    sign_in("adult")
+    assert client.get("feed", headers=allowed).status_code == 451
+    assert client.post("account/delete", json={}).status_code == 200
+
+
+def test_independent_family_and_guest_markets(client, monkeypatch):
+    sign_in("family")
+    authorize_family(client)
+    pid = client.post("profiles", json={"nickname":"Pia","age_group":"6-8","avatar":"bee"}).json()["id"]
+    monkeypatch.setenv("PIBZU_EDGE_COUNTRIES", "IN,US")
+    guest = {"X-Pibzu-Region":"IN"}
+    child = {**guest, "X-Profile-Id":pid}
+    assert client.get("feed", headers=guest).status_code == 451
+    assert client.get("feed", headers=child).status_code == 200
+    sign_in("staff", "admin")
+    assert country(client, guest=True, code="US").status_code == 200
+    assert country(client, guest=True, family=True).status_code == 200
+    sign_in("family")
+    assert client.get("feed", headers=guest).status_code == 200
+    assert client.get("feed", headers=child).status_code == 200
+    away = {**child, "X-Pibzu-Region":"US"}
+    for target in ("feed","videos/moon","bookmarks","media/moon/moon.mp4"):
+        assert client.get(target, headers=away).status_code == 451
+    assert client.post("consents",json={"accepted":False}).status_code == 200
+
+
+def test_creator_market_closure_and_reapproval(client):
+    profile = {"country":"IN","name":"Test Studio","copyright":True,"policy":True,"teacher":True}
+    sign_in("author")
+    assert client.post("creators/register",json=profile).status_code == 403
+    sign_in("staff","admin")
+    assert country(client, creator=True).status_code == 200
+    sign_in("author")
+    assert client.post("creators/register",json=profile).status_code == 200
+    sign_in("staff","admin")
+    approve = "admin/creators/author/approve"
+    assert client.post(approve, json={}).status_code == 200
+    with unit() as db:
+        row = db.get("videos","moon")
+        epoch = db.get("creators","author")["creator_epoch"]
+        item = {**row,"bundled":False,"creator_id":"author","asset_key":"sample","creator_epoch":epoch}
+        db.put("videos", item, "lesson")
+        db.put("videos", {**item,"status":"APPROVED","approved_by":"lead"}, "approved")
+        for uid,video in (("blocked",item),("ok",row)):
+            db.put("videos",{**video,"status":"SCHEDULED","approved_by":"lead",
+                             "scheduled_at":"2025-01-01T00:00:00+00:00"},uid)
+    assert client.get("videos/lesson").status_code == 200
+    assert country(client, guest=True).status_code == 200
+    assert client.post(approve, json={}).status_code == 409
+    assert client.post("admin/videos/approved/publish",json={}).status_code == 409
+    assert client.put("admin/settings",json={"automation_enabled":True}).status_code == 200
+    due = client.post("automation/publish-due",json={}).json()
+    assert due["published"] == ["ok"] and due["remaining"] == 1
+    sign_in("author")
+    assert "creator" not in client.get("me").json()["roles"]
+    assert client.get("creator/analytics").status_code == 403
+    assert client.post("videos/upload-url",json={"size":100,"filename":"test.mp4"}).status_code == 403
+    app.dependency_overrides.clear()
+    assert client.get("videos/lesson").status_code == 404
+    assert "lesson" not in [r["id"] for r in client.get("feed").json()["items"]]
+    sign_in("staff","admin")
+    assert country(client, creator=True).status_code == 200
+    sign_in("author")
+    assert client.get("creator/videos").status_code == 403
+    sign_in("staff","admin")
+    assert not client.get("admin/creators").json()["items"][0]["access_active"]
+    assert client.post(approve,json={}).status_code == 200
+    assert client.get("admin/teachers").json()["items"][0]["access_active"]
+    assert client.get("videos/lesson").status_code == 404
+    assert client.post("admin/videos/approved/publish",json={}).status_code == 409
+    assert client.post("automation/publish-due",json={}).json()["published"] == []
+    sign_in("author")
+    assert {"teacher","creator"} <= set(client.get("me").json()["roles"])
+    assert client.get("creator/analytics").json()["published"] == 0
+    assert all(v["approval_paused"] for v in client.get("creator/videos").json()["items"])
+    # Simulate the scanner returning only this item for a fresh independent review.
+    with unit() as db:
+        db.put("videos", {**db.get("videos","lesson"), "status":"HUMAN_REVIEW"})
+    sign_in("staff","admin")
+    assert client.get("admin/videos/blocked").json()["approval_paused"]
+    assert client.post("admin/videos/lesson/approve",json={}).status_code == 200
+    assert client.post("admin/videos/lesson/publish",json={}).status_code == 200
+    assert client.get("videos/lesson").status_code == 200
+    assert client.post("automation/publish-due",json={}).json()["published"] == []
