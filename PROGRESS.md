@@ -223,6 +223,10 @@ Live credit data was unavailable. No new paid services were configured.
 - Local verification included 62 API tests, 54 Firestore emulator cases, seven Admin Studio tests, five Creator Studio tests, 37 browser checks and a separate denied-stream test. The web and studio builds, Android debug assembly, unit test compilation, caption checks and 10 mock infrastructure plans passed. The refreshed private preview returned six lessons on port 3000.
 - **80% complete and 20% remaining** is the current planning estimate. The increase reflects guest viewing restrictions, creator eligibility, enforcement on publication and media, recovery controls and client testing. There is no independent launch assessment. No paid service, live deployment or country activation was performed.
 
+## Automation integration follow-up
+
+- GitHub Actions exposed an outdated feed assumption in the automation test on ece5f5e. The integration fixture now exercises both a missing region and a permitted guest in its temporary SQLite database. It verifies that a submitted lesson remains absent from the feed and unavailable by direct link. All seven automation tests passed locally. Production controls are unchanged.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

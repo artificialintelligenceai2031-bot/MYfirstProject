@@ -39,7 +39,7 @@ class EditorialPipeline(unittest.TestCase):
                 "PIBZU_MEDIA_BUCKET": "", "PIBZU_REVIEW_URL": "",
                 "PIBZU_REVIEW_AUDIENCE": "", "PIBZU_MEDIA_DIR": str(base / "uploads"),
                 "PIBZU_PUBLIC_URL": "https://api.invalid", "PIBZU_TRUSTED_CATALOG": "0",
-                "K_SERVICE": "",
+                "K_SERVICE": "", "PIBZU_EDGE_COUNTRIES": "IN",
             }), patch.object(worker, "INBOX", box.parent), patch.object(worker, "STATE", base / "state"), \
                     patch.dict(app.dependency_overrides, {identity: lambda: Principal("worker", {"automation"})}), \
                     TestClient(app, base_url="https://api.invalid") as api:
@@ -47,6 +47,7 @@ class EditorialPipeline(unittest.TestCase):
                     return api.request(method, url, json=fields["json"], content=fields["data"],
                                        headers=fields["headers"], follow_redirects=False)
                 with unit() as db:
+                    db.put("country_settings", {"guest_enabled": True, "active": False}, "IN")
                     db.put("app_settings", {"automation_enabled": True}, "config")
                 with patch("client.requests.request", side_effect=dispatch), \
                         patch("client.fetch_id_token", return_value="test"):
@@ -56,4 +57,10 @@ class EditorialPipeline(unittest.TestCase):
                     self.assertEqual(api.get(f"/api/v1/videos/{video}/status").json()["status"], "AI_REVIEW")
                     self.assertEqual(api.post(f"/api/v1/admin/videos/{video}/approve", json={}).status_code, 403)
                     self.assertEqual(worker.publish()["published"], [])
-                    self.assertEqual(api.get("/api/v1/feed").json()["total"], 0)
+                    app.dependency_overrides[identity] = lambda: Principal()
+                    self.assertEqual(api.get("/api/v1/feed").status_code, 451)
+                    region = {"X-Pibzu-Region": "IN"}
+                    feed = api.get("/api/v1/feed", headers=region)
+                    self.assertEqual(feed.status_code, 200)
+                    self.assertEqual(feed.json()["total"], 0)
+                    self.assertEqual(api.get(f"/api/v1/videos/{video}", headers=region).status_code, 404)
