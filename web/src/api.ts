@@ -4,7 +4,10 @@ import type {Auth} from 'firebase/auth'
 export type Video = {id:string,title:string,category:string,creator_name:string,creator_id:string,language:string,video_url:string,thumbnail_url:string,hls_url?:string,subtitle_url?:string,duration_seconds:number,saved:boolean,objective:string,quiz?:{question:string,options:string[],answer:number,explanation:string}}
 export type Config = {guest_limit:number,theme:string,sharing_enabled:boolean,comments_enabled:boolean,maintenance:boolean}
 export type Profile = {id:string,nickname:string,age_group:string,avatar:string,topics:string[],languages:string[],grade?:number,settings:{comments:boolean,autoplay:boolean,sharing:boolean,daily_minutes:number,bedtime:string,wake_time:string,timezone:string,blocked_categories:string[],blocked_creators:string[]}}
-export type Account = {uid:string,adult_verified:boolean,consent:boolean}
+export type Account = {
+ uid:string,adult_verified:boolean,consent:boolean,guardian_verified:boolean,
+ family_enabled:boolean,consent_recorded:boolean,consent_version:string,consent_scope:string|null
+}
 export type Page<T> = {items:T[],total:number}
 export type Label = {name:string,id:string}
 const env=import.meta.env

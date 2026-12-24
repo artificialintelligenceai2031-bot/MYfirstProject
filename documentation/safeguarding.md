@@ -12,6 +12,18 @@ This is a release procedure for trained staff. Until every dependency has been t
 
 The service needs an independent verification process and protected records. An administrator clicking a button does not conduct that process. A recent sign-in check has a time window. Before launch, test a device handed to a child immediately after the adult signs in and require a fresh, adult-only interaction at the parent boundary.
 
+## Operate family access
+
+Use only synthetic accounts in isolated staging until the external verifier, legal notice and launch territory have been approved. Keep identity evidence out of Pibzu. The software records a decision by an administrator. It cannot establish legal authority on its own.
+
+1. In Admin Studio, open **Countries**. Review the two-letter code and display name. Explicitly enable family access for a reviewed test market. Missing, inactive and pre-migration entries without a current approval stay closed. Renaming an active country keeps its existing approval.
+2. Have the test adult sign in once to establish the account. In **Users**, a different administrator records the completed adult verification, then opens **Review guardian authority**. Confirm the covered family, verified country and expiry against the restricted register. The form accepts local time and sends an absolute timestamp. A moderator or the subject of the review cannot make this decision.
+3. Return to the parent area and check access. Present the current notice and let the adult decide. Only a recent sign-in can record a choice. An outdated client must update before granting permission. Previous profiles return only after the new approval and consent checks succeed.
+4. Test revocation from **Users** while another device is playing. Verify that profile, feed, media, bookmark and time-report requests are denied. A foreground client may take until its next check to discard cached material. Confirm withdrawal and account deletion remain available with a recent sign-in.
+5. Close and reopen the test country. Confirm that an old consent request fails and the adult must review the notice again. Repeat after renewing an expired guardian decision. Confirm each action in **Audit Logs**. Roll back an affected market by disabling it and keeping older clients and APIs out of service.
+
+The country is assigned to the family through the independent review. This does not locate a device, enforce travel restrictions or limit guest and creator distribution. Verify those controls separately before launch. A family approval covers the verified account. Review whether each intended market also requires individual child records.
+
 ## Check child access after switching devices
 
 In isolated staging, start a child video on the web and hide the tab. Withdraw consent on a second device, then return to the tab on a slow connection. Confirm the video stays hidden and paused while the request runs. A denial or an eight-second timeout should remove the player and leave the parent area accessible. Repeat with a quiz open and after visiting the parent area. With consent intact, confirm that newly blocked categories disappear.

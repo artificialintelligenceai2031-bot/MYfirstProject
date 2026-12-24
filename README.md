@@ -42,6 +42,10 @@ Use the standard emulator with the API running on the host. The test APK is app/
 
 From android-app run `./build-demo.sh` with Python 3 and the Android build tools above. The script creates and checks `app/build/PIBZU-Demo.apk`. GitHub Actions also provides a PIBZU-Offline-Demo ZIP. Extract the APK and open it on Android 8 or newer. The separate demo app plays five bundled lessons without a backend. Test swiping, auto replay, captions and quizzes in airplane mode. This guest-only build has no internet permission, family accounts, parental controls or reporting. Use it for adult evaluation only.
 
+## Family access for internal testing
+
+Deploy matching API, Admin Studio, web and Android builds. The previous adult flag and 2026-01 consents no longer unlock child profiles. No countries are enabled by this change. An independent administrator must review the country entry and record a time-limited guardian decision before the parent can accept the current notice. Existing profile data stays in place. Use synthetic accounts only and follow the [family access procedure](documentation/safeguarding.md#operate-family-access).
+
 ## Authenticated areas
 
 Create a dedicated Firebase test project with Google sign-in and register the clients, OAuth origins and Android signing fingerprints. Supply server credentials via Application Default Credentials outside Git. Set Gradle properties with the pibzu. prefix for webClientId, firebaseAppId, firebaseApiKey, firebaseProject and policy. For web set VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_AUTH_DOMAIN and VITE_FIREBASE_APP_ID in web/.env.local. No substitute login is provided. Adult verification, role grants and guardian consent are separate steps. Use synthetic test accounts only.

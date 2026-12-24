@@ -195,7 +195,7 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
     suspend fun refreshParent() {
         val headers = adult()
         val me = api.me(headers)
-        profiles = if (me.adult_verified && me.consent) repo.all { api.profiles(headers, it) } else emptyList()
+        profiles = if (me.canConsent && me.consent) repo.all { api.profiles(headers, it) } else emptyList()
         parent = me
     }
     fun perform(failure: String = "That didn't work. Please try again.", action: suspend () -> Unit) {

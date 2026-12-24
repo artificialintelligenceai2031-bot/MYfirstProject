@@ -30,3 +30,12 @@ export function scheduleISO(value: string, now = Date.now()) {
   if (!Number.isFinite(when.getTime()) || when.getTime() <= now) throw new Error('Choose a future publishing time.')
   return when.toISOString()
 }
+
+export function guardianApproval(form:FormData, now=Date.now()) {
+  const country=String(form.get('country')||'').trim().toUpperCase()
+  const expires=new Date(String(form.get('expiry')||''))
+  if(!/^[A-Z]{2}$/.test(country)) throw new Error('Enter the verified two-letter country code.')
+  if(!Number.isFinite(expires.getTime())||expires.getTime()<=now) throw new Error('Choose a future expiry.')
+  if(!form.has('confirmed')) throw new Error('Confirm independent guardian verification.')
+  return {verified:true,country,expires_at:expires.toISOString()}
+}

@@ -1,12 +1,14 @@
 # Pibzu Parental Consent Policy
 
-**Draft for legal and technical review** • Notice 2026-01 • Effective [DATE]
+**Draft for legal and technical review** • Notice family-2 • Effective [DATE]
 
 ## What we ask
 
 Pibzu asks a parent or legal guardian to authorize a child's profile. A guest can use the limited all-ages experience without creating one where local law permits. Children should hand the device to a trusted adult when prompted. They should never provide identity documents, a real name, a contact address or a payment method.
 
 Signing in with Google identifies an account. We separately verify the adult and their authority using [VERIFICATION METHOD] through [VERIFIER]. See [PROCESSOR LIST] for where evidence goes, what is returned and when the verifier deletes it. A verified creator, teacher or administrator has no automatic authority over a child's profile.
+
+Your family account needs a current guardian review in a supported country. If the review expires or is revoked, child profiles become unavailable. We ask again after a new review, a material notice change or reopening family access in your country. You can still withdraw earlier permission or request account deletion.
 
 ## Before choosing
 

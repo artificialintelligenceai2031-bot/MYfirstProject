@@ -15,7 +15,7 @@ async function prepareFamily(page:Page,denyVideo=false){
  await page.route('**/src/api.ts',route=>route.fulfill({contentType:'text/javascript',body:`
   export * from '/src/api.ts?original'
   export const configured=true
-  export async function login(){return {adult_verified:true,consent:true}}
+  export async function login(){return {adult_verified:true,guardian_verified:true,family_enabled:true,consent_version:'family-2',consent_scope:'test.scope',consent_recorded:true,consent:true}}
  `}))
  await page.route('**/api/v1/**',async route=>{
   const path=new URL(route.request().url()).pathname
@@ -270,4 +270,52 @@ test('two browsers retain their shared limit after restoring an older daily coun
   expect(totals.size).toBe(2)
   expect(await restored.locator('video').evaluate(v=>v.paused)).toBe(true)
  }finally{await restored.close()}
+})
+
+async function dashboard(page:Page,overrides:object){
+ const account={adult_verified:true,guardian_verified:true,family_enabled:true,consent_version:'family-2',
+  consent_recorded:true,consent_scope:'review.market',consent:false,...overrides}
+ await page.route('**/src/api.ts',route=>route.fulfill({contentType:'text/javascript',body:`
+  export * from '/src/api.ts?original'
+  export const configured=true
+  export async function login(){return ${JSON.stringify(account)}}
+ `}))
+ await page.goto('/')
+ await page.getByRole('button',{name:'Profile and settings'}).click()
+ await page.getByRole('button',{name:'Parent area'}).click()
+ await page.getByRole('button',{name:'Continue with Google'}).click()
+ return account
+}
+
+for(const [reason,change] of [
+ ['guardian',{guardian_verified:false}],
+ ['country',{family_enabled:false}],
+ ['notice',{consent_version:'future'}]
+] as const){
+ test('blocked '+reason+' preserves withdrawal and deletion without loading children',async({page})=>{
+  let reads=0
+  page.on('request',r=>{if(r.url().endsWith('/api/v1/profiles'))reads++})
+  await dashboard(page,change)
+  await expect(page.getByRole('button',{name:'Check access'})).toBeVisible()
+  await expect(page.getByRole('button',{name:/guardian and consent/})).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Delete account'})).toBeVisible()
+  page.on('dialog',dialog=>dialog.accept())
+  await page.route('**/api/v1/consents',route=>route.fulfill({json:{accepted:false}}))
+  const withdrawn=page.waitForRequest('**/api/v1/consents')
+  await page.getByRole('button',{name:'Withdraw consent'}).click()
+  expect((await withdrawn).postDataJSON()).toEqual({accepted:false})
+  expect(reads).toBe(0)
+ })
+}
+
+test('renewal binds consent to the displayed notice and refetches account status',async({page})=>{
+ const account=await dashboard(page,{})
+ await expect(page.getByText('Review the updated family notice')).toBeVisible()
+ await page.route('**/api/v1/consents',route=>route.fulfill({json:{accepted:true}}))
+ await page.route('**/api/v1/me',route=>route.fulfill({json:{...account,consent:true}}))
+ await page.route('**/api/v1/profiles',route=>route.fulfill({json:{items:[],total:0}}))
+ const accepted=page.waitForRequest('**/api/v1/consents')
+ await page.getByRole('button',{name:/guardian and consent/}).click()
+ expect((await accepted).postDataJSON()).toEqual({accepted:true,version:'family-2',scope:'review.market'})
+ await expect(page.getByRole('button',{name:'Add a profile'})).toBeVisible()
 })

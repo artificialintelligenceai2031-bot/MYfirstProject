@@ -11,7 +11,7 @@ ROOT = "http://127.0.0.1:8191/v1/projects/demo-pibzu/databases/(default)/documen
 
 
 @pytest.mark.parametrize("collection", [
-    "videos", "child_profiles", "screen_time", "users", "audit_logs", "users/parent/private",
+    "videos", "child_profiles", "screen_time", "country_settings", "parental_consents", "users", "audit_logs", "users/parent/private",
 ])
 def test_clients_cannot_read_or_mutate_documents(collection):
     with httpx.Client(base_url=ROOT + "/", trust_env=False) as client:

@@ -190,11 +190,28 @@ Live credit data was unavailable. No new paid services were configured.
 - Passed 52 backend tests, 42 Firestore emulator checks, all 32 Chromium tests, web production build, Android debug assembly and Android unit test compilation. No live provider or paid service was enabled.
 - Planning estimate is 71% complete and 29% remaining. Verify actual scanner and model integration, cloud media delivery, physical Android playback and time to stop under network loss before release. Polling cannot recall delivered frames immediately. Measure the additional reads under load.
 
+## Family access API checkpoint
+
+- Separated adult status from a time-limited guardian decision by an independent administrator. Family profiles require a currently enabled country, current verification and the family-2 notice accepted for that approval. Revocation, withdrawal and reopening a country invalidate stale grants.
+- Passed 57 backend tests with six emulator-only skips. The tests cover missing and expired approvals, stale submissions, country closure, withdrawal, media access and guest isolation. The service records verification decisions only. Human verification remains external.
+
+## Guardian review and family clients checkpoint
+
+- Admin Studio now records and revokes time-limited guardian decisions after external review. Country entries default to closed for new family markets. Six studio tests and the production build passed.
+- The Android and web parent dashboards distinguish guardian review, country availability and notice renewal. Consent is tied to the review the parent saw. Android debug assembly and test compilation passed, including checks for an unsupported notice or missing scope.
+
+## Family access and consent recovery checkpoint
+
+- Confirmed that blocked families can withdraw earlier permission and request erasure. A country closure blocks child routes while preserving family records. Renaming an enabled country retains approval. Reopening it, repeating verification or withdrawing consent invalidates older submissions.
+- Passed 59 backend tests with eight emulator-only skips, 51 Firestore emulator tests with one SQLite-only skip, six Admin Studio tests and all 36 Chromium viewer tests. The web and studio production builds, Android debug assembly and Android test compilation passed. The private preview on port 3000 returned the six development lessons. No real markets or paid services were enabled.
+- Planning estimate is **75% complete and 25% remaining**. This is a judgment based on the added guardian review workflow, family country enforcement, versioned consent renewal and recovery controls. It is not an independent audit or permission to launch. No external verifier, live Google identity, real family data or physical phone was used.
+- Roll out the API and clients together. Old adult-only approvals and 2026-01 consent no longer unlock existing child profiles. See documentation/safeguarding.md for independent review and migration. No countries are open by default. Keep public distribution disabled until launch reviews are complete.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.
 2. Follow README.md and test playback, five distinct guest videos, reporting, parental consent, time limits and profile switching on an emulator and a low-memory device. The APK has only been built locally. No physical-device test or release signing yet.
 3. Exercise a private upload through the scanner, review, approval, HLS playback and emergency removal. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Verify deployment assumptions and actual pricing. Validate automation against sandbox providers before enabling it.
-4. Resolve cross-device restrictions, guardian verification, country controls, child safety review, licensing, accessibility and supervised usability checks before release. Review all policy drafts. The six bundled development lessons require human sign-off before any public use.
+4. Validate the shared timer and the new family access workflow with external verification in staging. Confirm the scope of guardian authority per child, define guest and creator market enforcement, and complete child safety review, licensing, accessibility and supervised usability checks before release. Review all policy drafts. The six bundled development lessons require human sign-off before any public use.
 
 This is an initial development build. Google login, live moderation, cloud integration, store submission and public access have not been validated end to end. See documentation/quality.md and documentation/release.md.

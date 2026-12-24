@@ -26,7 +26,7 @@ The diagram shows supported integrations. Google services, providers, staff deci
 | Request | What to check | Source |
 | --- | --- | --- |
 | Public configuration, catalog and guest feed | Maintenance, active language and category, publication, all-ages eligibility | [main.py](../backend/main.py), [catalog.py](../backend/catalog.py) |
-| Family request | Firebase Google identity, recent adult authentication where required, verification status, consent, profile ownership and settings | [access.py](../backend/access.py), [family.py](../backend/family.py) |
+| Family request | Firebase Google identity, recent adult authentication where required, unexpired guardian review, enabled family market, consent for the current notice and approval, profile ownership and settings | [access.py](../backend/access.py), [family.py](../backend/family.py) |
 | Creator submission | Adult and creator approval or permitted automation identity, asset ownership, complete files, rights, declared production evidence | [creator.py](../backend/creator.py), [models.py](../backend/models.py) |
 | Private processing | Media validation, review proof, verdict, immutable media revision, limits and timeouts | [media.py](../backend/media.py), [reviewer.py](../backend/reviewer.py) |
 | Moderation and publication | Reviewer authority, separate human approval, eligibility, status, stop switch, decision history | [admin.py](../backend/admin.py) |

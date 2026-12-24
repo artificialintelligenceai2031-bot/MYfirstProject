@@ -1,6 +1,6 @@
 # Pibzu Privacy Policy
 
-**Draft for legal and technical review** • Effective [DATE] • Version 2026-01
+**Draft for legal and technical review** • Effective [DATE] • Version family-2
 
 [OPERATOR NAME], [POSTAL ADDRESS], operates Pibzu. Our privacy contact is [PRIVACY CONTACT]. Our representative in your region, where required, is [REGIONAL REPRESENTATIVE].
 
@@ -15,7 +15,7 @@ You can watch a few videos without telling us your name. Ask a parent before mak
 | You open Pibzu | Network address, request time, device and error details needed by the service, requested media, language selection and a local guest counter | Deliver videos, limit misuse, troubleshoot faults and know when to ask for a parent |
 | You search | Search words and selected filters, which may be visible to request infrastructure | Find suitable published videos. Do not enter personal information |
 | An adult signs in | Google account information available to Firebase Authentication, a service identifier, sign-in time, authorization status and role | Authenticate the adult and restrict access |
-| A guardian verifies and consents | Verification outcome, policy version, choice and time, linked to the adult's account | Verify authority, record permission and respond to rights requests |
+| A guardian verifies and consents | Verification outcome, verified country, expiry, review and consent references, policy version, choice and time linked to the adult account | Verify authority, record permission and respond to rights requests |
 | A family creates a profile | Nickname, cartoon avatar, age band, optional grade, languages, topics, bedtime, viewing limits and restrictions | Choose suitable lessons and apply parent settings |
 | A child profile plays videos | Profile reference, calendar day, daily viewing totals and random IDs generated for each profile and device each day | Combine viewing time across devices and apply the family limit |
 | You use profile features | Saved video IDs, reactions, permitted comments, viewing controls and reports | Remember choices, enforce family limits and assess safety |

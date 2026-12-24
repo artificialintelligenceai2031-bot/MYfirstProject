@@ -7,10 +7,10 @@ from typing import Literal
 
 from fastapi import APIRouter, Request
 
-from access import DB, Paging, User, intended_id, settings
+from access import DB, FAMILY_NOTICE, Paging, User, family_access, intended_id, settings
 from catalog import active_profile, allowed_catalog, eligible, owned_profile, require_visible, urls
 from models import Bookmark, Comment, Consent, Profile, Reaction, Report, ScreenTime, Settings, SettingsUpdate
-from storage import check, now
+from storage import check, key, now
 
 router = APIRouter()
 CANNED = {"Great Story!", "I Loved This Video!", "Thank You!", "I Learned Something New!",
@@ -22,23 +22,32 @@ def me(user: User, db: DB):
     account = user.user(db)
     creator = db.get("creators", user.uid)
     roles = set(user.roles)
-    consent = (db.get("parental_consents", user.uid) or {}).get("accepted", False)
-    if consent:
+    access = family_access(db, account)
+    if access["consent"]:
         roles.add("parent")
     if creator and creator["status"] == "APPROVED":
         roles.add("creator")
         if creator["teacher"]:
             roles.add("teacher")
     return {"uid": user.uid, "roles": sorted(roles), "adult_verified": account["adult_verified"],
-            "consent": consent, "creator": creator}
+            **access, "creator": creator}
 
 
 @router.post("/consents")
 def consent(data: Consent, user: User, db: DB):
     user.recent()
-    user.adult(db)
-    db.audit(user.uid, "consent.granted" if data.accepted else "consent.revoked", "2026-01")
-    return db.put("parental_consents", {"accepted": data.accepted, "version": "2026-01",
+    account = user.user(db)
+    if data.accepted:
+        access = family_access(db, account)
+        check(access["family_enabled"], "Guardian and country approval required")
+        check(data.version == FAMILY_NOTICE and data.scope == access["consent_scope"],
+              "Review the current family notice again", 409)
+    elif account.get("guardian_grant"):
+        # Invalidate delayed grants without blocking withdrawal after a policy change.
+        db.put("users", {**account, "guardian_grant": key()})
+    db.audit(user.uid, "consent.granted" if data.accepted else "consent.revoked", FAMILY_NOTICE)
+    return db.put("parental_consents", {"accepted": data.accepted, "version": FAMILY_NOTICE,
+                                        "scope": data.scope if data.accepted else None,
                                         "created_at": now()}, user.uid)
 
 

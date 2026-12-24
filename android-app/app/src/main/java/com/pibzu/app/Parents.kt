@@ -121,14 +121,24 @@ fun ParentDashboard(vm: Family, done: () -> Unit) {
                 Text("Your Google account is connected. Independent verification is required before you can consent or add a child profile. Contact the service operator to complete verification.")
                 Action("Check verification") { vm.perform { vm.refreshParent() } }
             }
+            !account.canConsent -> {
+                Text("Family access",style = MaterialTheme.typography.titleLarge)
+                Text(when {
+                    !account.guardian_verified -> "The service operator must verify your authority as a parent or guardian. Contact them to complete or renew verification."
+                    !account.family_enabled -> "Child profiles are unavailable in your verified country."
+                    else -> "Update Pibzu to review the current family notice."
+                })
+                Action("Check access") { vm.perform { vm.refreshParent() } }
+            }
             !account.consent -> {
                 Text("Parental consent",style = MaterialTheme.typography.titleLarge)
                 Text("Pibzu uses a nickname, age band, avatar, learning preferences and optional grade to tailor videos. We keep saved videos, safe reactions, comments and settings with the profile. We share daily viewing totals and a random daily ID with Pibzu to apply the limit across devices.")
                 Text("You can withdraw consent and delete data here. Do not enter a child's real name, school, address or contact details.")
-                ToggleConsent { vm.perform {
-                    vm.api.post(vm.adult(),"consents",mapOf("accepted" to true))
+                if (account.consent_recorded) Text("Review the updated notice to continue using child profiles.")
+                key(account.consent_scope) { ToggleConsent { vm.perform {
+                    vm.api.post(vm.adult(),"consents",account.consentRequest())
                     vm.refreshParent()
-                } }
+                } } }
             }
             else -> {
                 Text("Child profiles", style = MaterialTheme.typography.titleLarge)
@@ -154,8 +164,10 @@ fun ParentDashboard(vm: Family, done: () -> Unit) {
                     }
                 }
                 Action("Add a profile",Icons.Rounded.Add) { edit = null; editing = true }
-                TextButton(onClick = { confirmation = "Withdraw consent" }) { Text("Withdraw consent") }
             }
+        }
+        if (account.consent_recorded || account.consent) {
+            TextButton(onClick = { confirmation = "Withdraw consent" }) { Text("Withdraw consent") }
         }
         TextButton(onClick = { vm.perform { vm.signOut(); done() } }) { Text("Sign out") }
         TextButton(onClick = { confirmation = "Delete account" }) { Text("Delete account", color = MaterialTheme.colorScheme.error) }

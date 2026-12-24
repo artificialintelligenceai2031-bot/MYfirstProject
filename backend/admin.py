@@ -1,4 +1,6 @@
 """Explicit allowlists isolate studio resources. No generic document-write endpoints."""
+import re
+from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, Request
@@ -6,8 +8,8 @@ from fastapi import APIRouter, Body, Depends, Request
 from access import DB, Paging, User, intended_id, settings
 from catalog import allowed_catalog, urgent_hold, urls
 from creator import schedule
-from models import Catalog, Config, Decision, Job, JobStatus, Schedule
-from storage import check, now
+from models import Catalog, Config, Decision, GuardianReview, Job, JobStatus, Schedule
+from storage import check, key, now
 
 
 def active_staff(user: User, db: DB):
@@ -47,8 +49,17 @@ def configure(data: Config, user: User, db: DB):
 def catalog_update(collection: CatalogName, uid: str, data: Catalog, user: User, db: DB):
     check(user.admin)
     check(len(uid) <= 120 and uid == uid.strip(), "Invalid catalog ID", 422)
+    row = data.model_dump()
+    if collection == "country_settings":
+        check(re.fullmatch("[A-Z]{2}", uid) and "active" in data.model_fields_set,
+              "Choose a two-letter country code and explicit status", 422)
+        old = db.get(collection, uid) or {}
+        # Reopening a country must not reactivate old consent. Renaming it is harmless.
+        if data.active:
+            row["family_epoch"] = old.get("family_epoch") or key()
+        db.audit(user.uid, "family.country.open" if data.active else "family.country.close", uid)
     db.audit(user.uid, collection+".update", uid)
-    return db.put(collection, data.model_dump(), uid)
+    return db.put(collection, row, uid)
 
 
 @router.post("/admin/users/{uid}/verify")
@@ -57,6 +68,25 @@ def verify(uid: str, user: User, db: DB):
     row = db.get("users", uid, True)
     db.audit(user.uid, "adult.verify", uid)
     return db.put("users", {**row, "adult_verified": True, "verified_at": now(), "verified_by": user.uid})
+
+
+@router.put("/admin/users/{uid}/guardian")
+def guardian_review(uid: str, data: GuardianReview, user: User, db: DB):
+    check(user.admin and user.uid != uid, "Independent verifier required")
+    row = db.get("users", uid, True)
+    check(not db.get("deletion_requests", uid), "Account deletion pending")
+    for field in ("guardian_country", "guardian_grant", "guardian_until"):
+        row.pop(field, None)
+    if data.verified:
+        check(row["adult_verified"], "Verify the adult first", 409)
+        market = db.get("country_settings", data.country) or {}
+        check(market.get("active") is True and market.get("family_epoch"), "Family access closed", 409)
+        check(data.expires_at > datetime.now(timezone.utc), "Choose a future expiry", 422)
+        row.update(guardian_country=data.country, guardian_until=data.expires_at.timestamp(),
+                   guardian_grant=key())
+    db.audit(user.uid, "guardian.verify" if data.verified else "guardian.revoke", uid)
+    db.put("users", row)
+    return {"verified": data.verified}
 
 
 DecisionBody = Annotated[Decision, Body()]

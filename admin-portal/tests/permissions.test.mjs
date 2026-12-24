@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {isAdmin, videoActions, safeDesign, scheduleISO} from '../app/logic.ts'
+import {guardianApproval, isAdmin, videoActions, safeDesign, scheduleISO} from '../app/logic.ts'
 
 test('only explicit admin roles grant administration', () => {
   for (const roles of [[], ['creator','teacher'], ['moderator'], ['not_admin']])
@@ -43,4 +43,18 @@ test('scheduling rejects invalid and elapsed times and preserves timezone offset
   for (const input of ['', 'invalid','2026-04-01T12:00:00Z','2026-04-01T11:59:00Z'])
     assert.throws(()=>scheduleISO(input,now), /future/)
   assert.equal(scheduleISO('2026-04-01T18:00:00+05:30',now),'2026-04-01T12:30:00.000Z')
+})
+
+test('guardian decisions require independent confirmation, country and future expiry',()=>{
+  const now=Date.parse('2026-01-01T00:00:00Z')
+  const data=new FormData()
+  data.set('country','in')
+  data.set('expiry','2026-01-02T00:00:00Z')
+  assert.throws(()=>guardianApproval(data,now),/Confirm/)
+  data.set('confirmed','on')
+  data.set('evidence','never forward this')
+  assert.deepEqual(guardianApproval(data,now),{verified:true,country:'IN',expires_at:'2026-01-02T00:00:00.000Z'})
+  assert.throws(()=>guardianApproval(data,now+86400000),/future/)
+  data.set('country','India')
+  assert.throws(()=>guardianApproval(data,now),/country/)
 })

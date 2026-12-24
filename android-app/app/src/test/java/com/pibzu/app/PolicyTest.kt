@@ -5,6 +5,16 @@ import org.junit.Test
 import java.time.ZonedDateTime
 
 class PolicyTest {
+    @Test fun consentRequiresTheDisplayedNoticeAndCurrentGuardianScope() {
+        val account = Parent("family", true, false, true, true, false, "family-2", "review.market")
+        assertEquals(mapOf("accepted" to true, "version" to "family-2", "scope" to "review.market"), account.consentRequest())
+        for (locked in listOf(account.copy(guardian_verified = false), account.copy(family_enabled = false),
+            account.copy(consent_version = "future"), account.copy(consent_scope = null))) {
+            assertFalse(locked.canConsent)
+            assertThrows(IllegalStateException::class.java) { locked.consentRequest() }
+        }
+    }
+
     @Test fun signedRequestsSeparateParentAndChildHeaders() {
         val parent = signedHeaders("identity", null, "proof")
         assertEquals(mapOf("Authorization" to "Bearer identity", "X-Firebase-AppCheck" to "proof"), parent)

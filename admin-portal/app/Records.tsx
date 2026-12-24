@@ -1,7 +1,7 @@
 import { useState, ReactNode } from 'react'
 import { useStudio, useData, Empty, Pagination, Entry, Creator, Status, List, Loading, request, Alert, ageLabel, ages, Config } from '@pibzu/studio-ui'
 import { LinkedVideo } from './Review'
-import { isAdmin } from './logic'
+import { guardianApproval, isAdmin } from './logic'
 
 type Row = {id:string}
 type RecordListProps<T extends Row> = {
@@ -29,7 +29,7 @@ function Records<T extends Row>({collection,stages,initial='',children}:RecordLi
 
 export function Users() {
   const {run,token,busy,account} = useStudio()
-  return <Records<Row & {adult_verified:boolean}> collection="users">{user => <>
+  return <Records<Row & {adult_verified:boolean,guardian_country?:string,guardian_until?:number}> collection="users">{user => <>
     <div className="actions justify-between">
       <p>Account · {user.id}</p>
       <Status value={user.adult_verified?'Verified adult':'Unverified'}/>
@@ -45,6 +45,28 @@ export function Users() {
         <label className="check"><input type="checkbox" required/>I independently verified this person is an adult and matched their account ID.</label>
         <button disabled={busy}>Record verification</button>
       </form>
+    </details>}
+    {user.guardian_until && <p>Guardian review · {user.guardian_country} · {user.guardian_until*1000>Date.now()?'Expires':'Expired'} {new Date(user.guardian_until*1000).toLocaleString()}</p>}
+    {user.adult_verified && user.id!==account.uid && <details>
+      <summary>Review guardian authority</summary>
+      <p>Use the approved verification procedure. Keep evidence outside Pibzu. A new review requires fresh consent.</p>
+      <form className="space-y-3" onSubmit={e=>{
+        e.preventDefault()
+        const form=new FormData(e.currentTarget)
+        if(confirm('Record this guardian review and require fresh consent?')) run(async()=>{
+          await request(token,'/admin/users/'+encodeURIComponent(user.id)+'/guardian','PUT',guardianApproval(form))
+        },'Guardian review recorded.')
+      }}>
+        <label>Verified country code<input required name="country" pattern="[a-zA-Z]{2}" maxLength={2} defaultValue={user.guardian_country}/></label>
+        <label>Review expires at (local time)<input type="datetime-local" required name="expiry"/></label>
+        <label className="check"><input type="checkbox" required name="confirmed"/>I verified guardian authority and the country for this family independently.</label>
+        <button disabled={busy}>Record guardian review</button>
+      </form>
+      {user.guardian_until && <button disabled={busy} onClick={()=>{
+        if(confirm('Revoke guardian authority and block child profile access?')) run(async()=>{
+          await request(token,'/admin/users/'+encodeURIComponent(user.id)+'/guardian','PUT',{verified:false})
+        },'Guardian authority revoked.')
+      }}>Revoke guardian authority</button>}
     </details>}
   </>}</Records>
 }
@@ -126,13 +148,17 @@ export function Audit() {
 export function Catalog({collection}:{collection:'categories'|'languages'|'curriculums'|'country_settings'}) {
   const {account,run,busy,token} = useStudio()
   const admin = isAdmin(account.roles)
-  function form(row?:Entry) {
+  type CatalogRow = Entry & {family_epoch?:string}
+  const enabled=(row:CatalogRow)=>row.active&&(collection!=='country_settings'||!!row.family_epoch)
+  function form(row?:CatalogRow) {
     return <form className="space-y-4" key={row?.name} onSubmit={e => {
       e.preventDefault()
       const element = e.currentTarget
       const values = new FormData(element)
       const key = row?.id || String(values.get('key')).trim()
-      if(!confirm('Save this catalog entry? Inactive languages and categories hide linked videos.')) return
+      if(!confirm(collection==='country_settings'
+        ? values.has('active')?'Enable family access for this reviewed country?':'Close family access here? Reopening requires fresh parental consent.'
+        :'Save this catalog entry? Inactive languages and categories hide linked videos.')) return
       run(async () => {
         if(!key || ['.','..'].includes(key) || key.includes('/')) throw new Error('Enter a valid ID.')
         await request(token,'/admin/'+collection+'/'+encodeURIComponent(key),'PUT',{name:values.get('name'),active:values.has('active')})
@@ -144,15 +170,16 @@ export function Catalog({collection}:{collection:'categories'|'languages'|'curri
           <input required name="key" maxLength={120} pattern={collection==='languages'?'[a-z]{2,3}(-[A-Za-z0-9]{2,8})*':collection==='country_settings'?'[A-Z]{2}':undefined}/></label>}
         <label>English display name<input name="name" required maxLength={120} defaultValue={row?.name}/></label>
       </div>
-      <label className="check"><input name="active" type="checkbox" defaultChecked={row?.active ?? true}/>Active</label>
+      <label className="check"><input name="active" type="checkbox" defaultChecked={row?enabled(row):collection!=='country_settings'}/>Active</label>
       <button disabled={busy}>Save entry</button>
     </form>
   }
   return <>
+    {collection==='country_settings' && <p>Only enable a country after legal and operational review. This controls verified family accounts. Guest and creator access require separate release controls.</p>}
     {admin && <details className="panel mb-5"><summary>Add or update by ID</summary>{form()}</details>}
-    <Records<Entry> collection={collection}>{row => <>
+    <Records<CatalogRow> collection={collection}>{row => <>
       <div className="actions justify-between">
-        <div><h3>{row.name}</h3><p>ID · {row.id}</p></div><Status value={row.active?'Active':'Inactive'}/>
+        <div><h3>{row.name}</h3><p>ID · {row.id}</p></div><Status value={enabled(row)?'Active':'Inactive'}/>
       </div>
       {admin && <details><summary>Edit entry</summary>{form(row)}</details>}
     </>}</Records>

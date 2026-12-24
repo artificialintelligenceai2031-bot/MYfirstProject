@@ -24,12 +24,12 @@ Every record carries a string id. The following describes implemented data, incl
 
 | Collections | Record contents and lookup fields |
 | --- | --- |
-| users, parental_consents | Firebase UID key, verification flag or consent decision, timestamp and policy version |
+| users, parental_consents | Firebase UID key, adult status, guardian country, expiry and random grant ID. Consent records hold the decision, notice version, approval scope and timestamp |
 | screen_time | Profile ID key, current reported day and cumulative milliseconds by random daily source. Replaced or cleared on the next valid day’s sync and removed with the profile. Inactive profiles retain their last report pending a retention policy. |
 | child_profiles | Owner UID, nickname, avatar, age group, optional grade, languages, topics and nested parental settings |
 | creators, teachers | Registration, country, status and review decision keyed by UID |
 | video_assets, videos | Upload owner, byte offsets and type. Video creator_id, status, approved_by, publication times, asset reference, metadata and optional quiz |
-| categories, languages, curriculums, country_settings | Identifier, name and active flag |
+| categories, languages, curriculums, country_settings | Identifier, name and active flag. Active family countries also have a random family_epoch replaced on reopening |
 | app_settings | Initialization marker and configuration including guest limit, maintenance and design choices |
 | reactions, bookmarks | Profile and video pair, reaction or saved state. Query by profile_id or video_id |
 | comments | Author, optional profile_id, video_id, text and moderation status |

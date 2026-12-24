@@ -47,7 +47,18 @@ data class Video(
     val language: String, val quiz: Quiz?, val objective: String?, val grade: Int?, val saved: Boolean
 )
 data class Topic(val id: String, val name: String, val active: Boolean = true)
-data class Parent(val uid: String, val adult_verified: Boolean, val consent: Boolean)
+data class Parent(
+    val uid: String, val adult_verified: Boolean, val consent: Boolean,
+    val guardian_verified: Boolean = false, val family_enabled: Boolean = false,
+    val consent_recorded: Boolean = false, val consent_version: String? = null, val consent_scope: String? = null
+) {
+    val canConsent get() = adult_verified && guardian_verified && family_enabled &&
+        consent_version == "family-2" && !consent_scope.isNullOrBlank()
+    fun consentRequest(): Map<String, Any> {
+        check(canConsent)
+        return mapOf("accepted" to true, "version" to checkNotNull(consent_version), "scope" to checkNotNull(consent_scope))
+    }
+}
 data class ScreenTime(val day: String, val source: String, val elapsed_ms: Long)
 data class SharedTime(val profile: Profile, val day: String, val other_ms: Long?, val own_ms: Long?)
 data class Profile(

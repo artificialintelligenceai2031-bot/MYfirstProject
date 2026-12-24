@@ -2518,6 +2518,69 @@
           ]
         },
         {
+          "name": "PUT admin/users/{uid}/guardian",
+          "request": {
+            "method": "PUT",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/guardian",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{userId}}",
+                "guardian"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "X-Firebase-AppCheck",
+                "value": "{{appCheck}}",
+                "disabled": true
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Guardian Review",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{firebaseToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verified\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowStudioRequests') !== 'yes') { pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "POST admin/creators/{uid}/approve",
           "request": {
             "method": "POST",

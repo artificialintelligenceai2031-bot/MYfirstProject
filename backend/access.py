@@ -17,6 +17,27 @@ auth_scheme = HTTPBearer(auto_error=False)
 firebase_lock = threading.Lock()
 
 
+FAMILY_NOTICE = "family-2"
+
+
+def family_access(db, account):
+    """Derive effective access from the current verification, market and notice."""
+    grant = account.get("guardian_grant")
+    country = account.get("guardian_country")
+    verified = bool(account.get("adult_verified") and grant and country
+                    and account.get("guardian_until", 0) > time.time())
+    market = (db.get("country_settings", country) or {}) if verified else {}
+    epoch = market.get("family_epoch") if market.get("active") is True else None
+    scope = f"{grant}.{epoch}" if epoch else None
+    record = db.get("parental_consents", account["id"]) or {}
+    recorded = record.get("accepted") is True
+    current = bool(scope and recorded and record.get("version") == FAMILY_NOTICE
+                   and record.get("scope") == scope)
+    return {"guardian_verified": verified, "family_enabled": bool(scope),
+            "consent_version": FAMILY_NOTICE, "consent_scope": scope,
+            "consent_recorded": recorded, "consent": current}
+
+
 @dataclass
 class Principal:
     uid: str = ""
@@ -62,11 +83,9 @@ class Principal:
         check(self.user(db)["adult_verified"], "Independent adult verification required")
 
     def parent(self, db, write=False):
-        self.adult(db)
         if write:
             self.recent()
-        consent = db.get("parental_consents", self.uid)
-        check(consent and consent["accepted"], "Parental consent required")
+        check(family_access(db, self.user(db))["consent"], "Current family approval required")
 
     def creator(self, db):
         self.require()

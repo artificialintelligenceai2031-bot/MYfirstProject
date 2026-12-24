@@ -72,8 +72,24 @@ class Config(Model):
     video_quality: Literal[360, 480, 720, 1080] = 720
 
 
+class GuardianReview(Model):
+    verified: bool = Field(strict=True)
+    country: str | None = Field(None, pattern=r"^[A-Z]{2}$")
+    expires_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def review_fields(self):
+        if self.verified and (not self.country or not self.expires_at):
+            raise ValueError("Country and expiry required")
+        if not self.verified and (self.country or self.expires_at):
+            raise ValueError("Revocation does not require verification details")
+        return self
+
+
 class Consent(Model):
-    accepted: bool
+    accepted: bool = Field(strict=True)
+    version: str | None = Field(None, max_length=40)
+    scope: str | None = Field(None, max_length=100)
 
 
 class Reaction(Model):
@@ -151,7 +167,7 @@ class Metadata(Model):
 
 class Catalog(Model):
     name: Label
-    active: bool = True
+    active: bool = Field(True, strict=True)
 
 
 class Schedule(Model):

@@ -47,6 +47,31 @@ def sign_in(uid, *roles, adult=True, age_seconds=0):
     app.dependency_overrides[identity] = lambda: Principal(uid, set(roles), adult, int(time())-age_seconds)
 
 
+def review_details():
+    return {"verified": True, "country": "IN",
+            "expires_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()}
+
+
+def grant_payload(account):
+    return {"accepted": True, "version": account["consent_version"], "scope": account["consent_scope"]}
+
+
+def authorize_family(client):
+    account = client.get("me").json()
+    if not account["guardian_verified"]:
+        original = app.dependency_overrides[identity]
+        try:
+            sign_in("family-verifier", "admin")
+            assert client.put("admin/country_settings/IN", json={"name":"India","active":True}).status_code == 200
+            path = f"admin/users/{account['uid']}/guardian"
+            assert client.put(path, json=review_details()).status_code == 200
+        finally:
+            app.dependency_overrides[identity] = original
+    response = client.post("consents", json=grant_payload(client.get("me").json()))
+    assert response.status_code == 200
+    return response
+
+
 def test_guest_catalog_and_stream(client):
     data = client.get("feed?limit=2").json()
     assert [r["id"] for r in data["items"]] == ["moon","whale"]
@@ -66,13 +91,13 @@ def test_guest_catalog_and_stream(client):
 def test_consent_and_parent_access(client):
     sign_in("family", adult=False)
     assert client.get("me").json()["adult_verified"] is False
-    assert client.post("consents", json={"accepted":True}).status_code == 403
+    assert client.post("consents", json={"accepted": True}).status_code == 403
     assert client.post("admin/users/family/verify", json={}).status_code == 403
     sign_in("independent", "admin")
     assert client.post("admin/users/family/verify", json={}).status_code == 200
     sign_in("family", adult=False)
     assert client.get("profiles").status_code == 403
-    assert client.post("consents", json={"accepted":True}).status_code == 200
+    assert authorize_family(client).status_code == 200
     payload = {"nickname":"Pibu","age_group":"6-8","avatar":"bee"}
     assert client.post("profiles", json={**payload,"email":"no"}).status_code == 422
     pid = client.post("profiles", json=payload).json()["id"]
@@ -82,7 +107,7 @@ def test_consent_and_parent_access(client):
     assert client.delete(f"profiles/{pid}").status_code == 401
     assert client.put("parent/settings",json={"profile_id":pid, "comments":True}).status_code == 401
     sign_in("intruder")
-    client.post("consents", json={"accepted":True})
+    authorize_family(client)
     assert client.get("feed",headers={"X-Profile-Id":pid}).status_code == 404
     assert client.get(f"profiles/{pid}").status_code == 404
     assert client.put(f"profiles/{pid}",json=payload).status_code == 404
@@ -95,7 +120,7 @@ def test_consent_and_parent_access(client):
 
 def test_safe_interactions_blocks_and_erasure(client):
     sign_in("family")
-    client.post("consents", json={"accepted":True})
+    authorize_family(client)
     pid = client.post("profiles", json={"nickname":"Bird","age_group":"9-12","avatar":"keeper"}).json()["id"]
     client.headers.update({"X-Profile-Id":pid})
     video = client.get("videos/moon").json()
@@ -322,7 +347,7 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     assert "evidence" not in public and "upload_id" not in public and "asset_key" not in public
     check_media(client, links, 206)
     sign_in("review", "admin")
-    client.post("consents", json={"accepted": True})
+    authorize_family(client)
     pid = client.post("profiles", json={"nickname":"Pibu","age_group":"6-8","avatar":"bee"}).json()["id"]
     profile_headers = {"X-Profile-Id": pid}
     check_media(client, links, 206, profile_headers)
@@ -559,7 +584,7 @@ def test_scheduler_configuration_and_firebase_fallback(client, service_token, mo
 
 def test_deleted_profile_cannot_be_recreated_by_retry(client):
     sign_in("family")
-    client.post("consents", json={"accepted": True})
+    authorize_family(client)
     payload = {"nickname": "Bird", "age_group": "9-12", "avatar": "keeper"}
     key = {"Idempotency-Key": "first-child"}
     first = client.post("profiles", json=payload, headers=key).json()["id"]
@@ -582,7 +607,7 @@ def test_account_deletion_scopes_local_cleanup_and_preserves_request_on_retry(cl
     ids = {}
     for owner in ("family", "other"):
         sign_in(owner)
-        client.post("consents", json={"accepted": True})
+        authorize_family(client)
         ids[owner] = client.post("profiles", json={
             "nickname": "Bird", "age_group": "9-12", "avatar": "keeper"
         }).json()["id"]
@@ -637,7 +662,7 @@ def test_restore_drill(client, tmp_path, capsys):
         assert before == [path.read_bytes() for path in (live, restored)]
 
     sign_in("family")
-    assert client.post("consents", json={"accepted": True}).status_code == 200
+    assert authorize_family(client).status_code == 200
     payload = {"nickname": "Pibu", "age_group": "6-8", "avatar": "bee"}
     pid = client.post("profiles", json=payload).json()["id"]
     refresh()
@@ -665,7 +690,7 @@ def test_restore_drill(client, tmp_path, capsys):
 @pytest.mark.parametrize("erase", ["profile", "account"])
 def test_shared_screen_time(client, erase):
     sign_in("family")
-    client.post("consents", json={"accepted": True})
+    authorize_family(client)
     profile = client.post("profiles", json={"nickname":"Pia","age_group":"6-8","avatar":"bee"}).json()
     pid = profile["id"]
     path = f"profiles/{pid}/screen-time"
@@ -685,12 +710,12 @@ def test_shared_screen_time(client, erase):
     for invalid in (-1, 1.5, True, 90_000_001):
         assert sync("a", invalid).status_code == 422
     sign_in("stranger")
-    client.post("consents", json={"accepted": True})
+    authorize_family(client)
     assert sync("a", 5000).status_code == 404
     sign_in("family")
     client.post("consents", json={"accepted": False})
     assert sync("a", 5000).status_code == 403
-    client.post("consents", json={"accepted": True})
+    authorize_family(client)
     with unit() as db:
         row = db.get("screen_time", pid)
         assert row["totals"] == {"a"*32: 1300, "b"*32: 920}
@@ -702,3 +727,119 @@ def test_shared_screen_time(client, erase):
         assert client.post("account/delete", json={}).status_code == 200
     with unit() as db:
         assert db.get("screen_time", pid) is None
+
+
+def test_independent_guardian_review_and_expiry(client):
+    path = "admin/users/guardian/guardian"
+    region = "admin/country_settings/IN"
+    sign_in("guardian", "admin", adult=False)
+    assert not client.get("me").json()["family_enabled"]
+    assert client.put(path, json=review_details()).status_code == 403
+    sign_in("staff", "moderator")
+    assert client.put(path, json=review_details()).status_code == 403
+    sign_in("staff", "admin")
+    assert client.put(path, json=review_details()).status_code == 409
+    assert client.post("admin/users/guardian/verify", json={}).status_code == 200
+    assert client.put(path, json=review_details()).status_code == 409
+    assert client.put(region, json={"name":"India"}).status_code == 422
+    assert client.put(region.lower(), json={"name":"India","active":True}).status_code == 422
+    assert client.put(region, json={"name":"India","active":True}).status_code == 200
+    for invalid in ({"verified": True}, {**review_details(), "expires_at": "2000-01-01T00:00:00Z"},
+                    {**review_details(), "evidence":"private"}, {"verified": "true"}):
+        assert client.put(path, json=invalid).status_code == 422
+    sign_in("guardian", adult=False)
+    assert client.post("consents", json={"accepted": True}).status_code == 403
+    authorize_family(client)
+    with unit() as db:
+        record = db.get("users", "guardian")
+        db.put("users", {**record, "guardian_until": 1})
+    assert not client.get("me").json()["guardian_verified"]
+    assert client.get("profiles").status_code == 403
+    assert client.post("account/delete", json={}).status_code == 200
+
+
+@pytest.mark.parametrize("change", ["country", "guardian", "notice", "withdrawal"])
+def test_family_authority_change_closes_all_child_routes(client, change):
+    sign_in("family")
+    authorize_family(client)
+    account = client.get("me").json()
+    old = grant_payload(account)
+    assert "parent" in account["roles"]
+    pid = client.post("profiles", json={"nickname":"Pia","age_group":"6-8","avatar":"bee"}).json()["id"]
+    headers = {"X-Profile-Id":pid}
+    media_url = client.get("videos/moon", headers=headers).json()["video_url"]
+    path = "admin/users/family/guardian"
+    region = "admin/country_settings/IN"
+    if change == "withdrawal":
+        assert client.post("consents", json={"accepted":False}).status_code == 200
+    elif change == "notice":
+        with unit() as db:
+            db.put("parental_consents", {"accepted":True, "version":"2026-01"}, "family")
+        old["version"] = "2026-01"
+    else:
+        sign_in("staff", "admin")
+        if change == "country":
+            assert client.put(region, json={"name":"India","active":False}).status_code == 200
+        else:
+            assert client.put(path, json={"verified":False}).status_code == 200
+        sign_in("family")
+    locked = client.get("me").json()
+    assert not locked["consent"] and "parent" not in locked["roles"]
+    for endpoint in ["profiles", f"profiles/{pid}", "feed", "videos/moon", media_url, "bookmarks"]:
+        assert client.get(endpoint, headers=headers).status_code == 403
+    sample = {"day":"2026-01-02","elapsed_ms":120,"source":"a"*32}
+    assert client.post(f"profiles/{pid}/screen-time",json=sample).status_code == 403
+    assert client.get("feed").status_code == 200
+    if change in ("country","guardian"):
+        assert client.post("consents", json=old).status_code == 403
+        sign_in("staff", "admin")
+        if change == "country":
+            assert client.put(region, json={"name":"India","active":True}).status_code == 200
+        else:
+            assert client.put(path, json=review_details()).status_code == 200
+        sign_in("family")
+    assert client.post("consents", json=old).status_code == 409
+    assert client.post("consents", json={"accepted":True}).status_code == 409
+    assert client.get("profiles").status_code == 403
+    authorize_family(client)
+    assert client.get(f"profiles/{pid}").status_code == 200
+    with unit() as db:
+        assert db.rows("audit_logs", action="guardian.verify")
+        if change == "guardian":
+            assert db.rows("audit_logs", action="guardian.revoke")[0]["actor"] == "staff"
+
+
+def test_closed_country_preserves_withdrawal_and_deletion(client):
+    sign_in("family")
+    authorize_family(client)
+    pid = client.post("profiles", json={"nickname":"Pia","age_group":"6-8","avatar":"bee"}).json()["id"]
+    sign_in("staff", "admin")
+    region = "admin/country_settings/IN"
+    assert client.put(region, json={"name":"India renamed","active":True}).status_code == 200
+    sign_in("family")
+    assert client.get("me").json()["consent"]
+    sign_in("staff", "admin")
+    assert client.put(region, json={"name":"India","active":False}).status_code == 200
+    sign_in("family")
+    account = client.get("me").json()
+    assert account["consent_recorded"] and not account["family_enabled"]
+    assert client.post("consents", json={"accepted":False}).status_code == 200
+    assert not client.get("me").json()["consent_recorded"]
+    assert client.delete(f"profiles/{pid}").status_code == 200
+    assert client.post("account/delete", json={}).status_code == 200
+
+
+def test_guardian_reapproval_cannot_reuse_earlier_permission(client):
+    sign_in("family")
+    authorize_family(client)
+    original = client.get("me").json()
+    sign_in("reviewer", "admin")
+    assert client.put("admin/users/family/guardian", json=review_details()).status_code == 200
+    sign_in("family")
+    fresh = client.get("me").json()
+    assert fresh["guardian_verified"] and not fresh["consent"]
+    assert client.post("consents", json=grant_payload(original)).status_code == 409
+    sign_in("family", age_seconds=400)
+    assert client.post("consents", json=grant_payload(fresh)).status_code == 401
+    sign_in("family")
+    assert client.post("consents", json=grant_payload(fresh)).status_code == 200
