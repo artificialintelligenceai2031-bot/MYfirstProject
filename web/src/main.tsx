@@ -2,6 +2,7 @@ import {StrictMode,useRef,useState,useEffect,type ReactNode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Heart,Bookmark,Ellipsis,Search,ChevronDown,ChevronRight,BookOpen,Compass,House,UserRound,LockKeyhole,Flag,X,Sparkles,Play,Check,Share2,ArrowRight,Lightbulb,ListVideo,MessageCircle,ShieldCheck,Sun,Globe} from 'lucide-react'
 import {Family} from './family'
+import {continuation,useFeedPages} from './feed'
 import {Player,time} from './Player'
 import {reportLesson,ViewingUnavailable,useAsset,request,syncTime,finishViewing,type Page,type Video,type Profile,type Config,type Label} from './api'
 import '@fontsource-variable/nunito'
@@ -35,7 +36,7 @@ function App(){
 function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  const [conf,setConf]=useState<Config>()
  const [clips,setClips]=useState<Video[]>([])
- const [total,setTotal]=useState(0)
+ const [swipeFrom,setSwipeFrom]=useState<string>()
  const [languages,setLanguages]=useState<Label[]>([])
  const [menu,setMenu]=useState('')
  const [page,setPage]=useState('Home')
@@ -66,6 +67,9 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  // Keep playback position while hiding cached content during a resume check.
  const restricted=checking?{inert:true,style:{display:'none'}}:{}
  const parentOpen=menu==='Parent'
+ const home=page==='Home'&&!menu
+ const pages=useFeedPages(profile,access==='ready'&&!loading&&!error&&!menu,
+  home&&!!active&&!blocked(active)&&clips.length-index<=3,setClips,setError)
  useEffect(()=>{
   if(!profile)return
   function lock(){
@@ -131,9 +135,10 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  useEffect(()=>{
   let done=false
   const shared=new URLSearchParams(location.search).get('watch')
-  setError('');load(true)
+  setError('');load(true);pages.reset();setSwipeFrom(undefined);choose(0)
   Promise.all([request<Config>('/app-config'),request<Page<Video>>('/feed',undefined,profile),request<Page<Label>>('/languages?limit=100')]).then(async([config,feed,l])=>{
    if(done)return
+   const cursor=continuation(feed)
    if(shared&&/^[a-zA-Z0-9_-]+$/.test(shared)){
     let position=feed.items.findIndex(v=>v.id===shared)
     if(position<0){
@@ -143,7 +148,7 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
     if(position>=0)choose(position)
     history.replaceState({},'',location.pathname)
    }
-   setLanguages(l.items);setClips(feed.items);setTotal(feed.total);setConf(config)
+   setLanguages(l.items);setClips(feed.items);pages.reset(cursor);setConf(config)
   }).catch(e=>{if(!done)setError(e instanceof ViewingUnavailable?e.message:'Oops! You’re offline. Let’s try again.')}).finally(()=>{if(!done)load(false)})
   return ()=>{done=true}
  },[profile,reset])
@@ -152,16 +157,30 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
   doing(true)
   try{await task()}catch{notify('We couldn’t do that. Please try again.')}finally{doing(false)}
  }
- const more=()=>run(async()=>{
-  const {items,total}=await request<Page<Video>>('/feed?offset='+clips.length,undefined,profile)
-  setTotal(total);setClips(old=>[...old,...items.filter(v=>!old.some(o=>o.id===v.id))])
- })
+ const next=clips[index+1]
+ function swipeUp(){
+  if(next){watch(next);return}
+  setSwipeFrom(active.id)
+  pages.loadMore()
+ }
+ // A swipe waiting for a page belongs only to this foreground lesson.
+ useEffect(()=>{
+  if(!swipeFrom)return
+  if(!home||!pages.visible||access!=='ready'||active?.id!==swipeFrom){
+   setSwipeFrom(undefined)
+   return
+  }
+  if(!next&&pages.hasMore&&!pages.failed)return
+  setSwipeFrom(undefined)
+  if(next)watch(next)
+  else if(pages.failed)notify('Couldn’t load more videos. Swipe up to try again.')
+  else setMenu('Break')
+ },[swipeFrom,home,pages.visible,access,active,next,pages.hasMore,pages.failed])
  function send(path:string,data:object){return request('/videos/'+active.id+'/'+path,data,profile)}
  function save(){
   if(!profile){setMenu('Parent');return}
   run(async()=>{await send('bookmark',{saved:!active.saved});setClips(list=>list.map(v=>v.id===active.id?{...v,saved:!v.saved}:v))})
  }
- const next=clips[index+1]
  const visible=clips.filter(v=>(!language||language===v.language)&&(!category||category===v.category)&&
  (page!=='Saved'||v.saved)&&(page!=='Learn'||v.quiz)&&
  [v.title,v.objective,v.creator_name,v.category,v.language].join(' ').toLowerCase().includes(term.trim().toLowerCase()))
@@ -183,7 +202,8 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  <div className="hero">
  {blocked(active)?<div className="player locked"><img src="/pibu.svg" width="125" alt="Pibu"/><button className="primary" onClick={()=>setMenu('Parent')}>Ask a parent</button></div>:
  <Player key={active.id} clip={active} profile={profile} block={!!menu||checking} muted={muted} mute={mute}
- next={next?()=>watch(next):undefined} back={index?()=>watch(clips[index-1]):undefined} seen={seen} onBreak={()=>setMenu('Break')}/>}
+ next={next||pages.hasMore?swipeUp:undefined} back={index?()=>watch(clips[index-1]):undefined} seen={seen} onBreak={()=>setMenu('Break')}/>}
+ {swipeFrom&&<span role="status" className="feedWait">Loading more…</span>}
  <div className="actions">
  {!little&&<button className={liked.includes(active.id)?'selected':''} onClick={()=>protectedMenu('Reactions')} aria-label="Like"><span><Heart color="#fc6384" fill="#fc6384"/></span>{liked.includes(active.id)?'Liked':'Like'}</button>}
  <button className={active.saved?'selected':''} onClick={save}><span><Bookmark color="#9573ee" fill={active.saved?'#6640cd':'#9573ee'}/></span>{active.saved?'Saved':'Save'}</button>
@@ -196,8 +216,8 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  <section className="playlist">
  <div className="heading"><ListVideo size={26} strokeWidth={2.65}/><h2>Up next</h2><button onClick={()=>go('Explore')}>See all <ChevronRight size={17} strokeWidth={3}/></button></div>
  {queue.map(v=><Tile key={v.id} clip={v} profile={profile} action={()=>watch(v)}/>)}
- {clips.length<total&&queue.length<4&&<button className="outline" onClick={more}>Load more</button>}
- {!queue.length&&clips.length>=total&&<button onClick={()=>setMenu('Break')}>You’re all caught up. Take a break?</button>}
+ {pages.hasMore&&queue.length<4&&<button className="outline" disabled={pages.fetching} onClick={pages.loadMore}>{pages.failed?'Try again':'Load more'}</button>}
+ {!queue.length&&!pages.hasMore&&<button onClick={()=>setMenu('Break')}>You’re all caught up. Take a break?</button>}
  </section>
  {active.quiz&&<section className="quizCard">
  <img src="/pibu.svg" alt="Pibu"/><h2>Quick quiz <Sparkles size={22} color="#f5ad1b" fill="#ffd166"/></h2>
@@ -213,7 +233,7 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  <div className="topics">{topics.map(t=><button key={t} aria-pressed={t===category} onClick={()=>filter(t===category?'':t)}>{icon(t)} {t}</button>)}</div>
  <div className="grid">{visible.map(v=><Tile key={v.id} clip={v} action={()=>page==='Learn'?test(v):watch(v)} profile={profile} learn={page==='Learn'}/>)}</div>
  {!visible.length&&<div className="empty"><img src="/pibu.svg" width="125" alt="Pibu"/><h2>{page==='Saved'?'Your favourite videos will appear here.':'Nothing here yet. Try another topic.'}</h2><button className="primary" onClick={()=>go('Explore')}>Explore Videos</button></div>}
- {clips.length<total&&<button className="primary" disabled={busy} onClick={more}>Show more videos</button>}
+ {pages.hasMore&&<button className="primary" disabled={busy||pages.fetching} onClick={pages.loadMore}>{pages.failed?'Try again':'Show more videos'}</button>}
  </main>}
  {menu&&(access==='ready'||['Profile','Parent','Break','Report','Notice'].includes(menu))&&<Dialog label={menu} key={menu} close={close}>
  {menu==='Profile'&&<><img src="/pibu.svg" width="105" alt="Pibu"/><h2>{profile?'Hi, '+profile.nickname+'!':'My profile'}</h2>

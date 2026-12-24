@@ -259,6 +259,17 @@ Live credit data was unavailable. No new paid services were configured.
 - Passed 24 Chromium guest and family tests and six studio browser tests using simulated sign-in. The lost-response case exercised the real local report endpoint. Confirmed the reviewer handoff and reviewed the two-person escalation rule. The web build and Android debug build and test compilation passed. The private port 3000 preview returned six development lessons.
 - **85% complete and 15% remaining** is a planning estimate based on server-side playback enforcement, incident containment, independent review and report recovery. Production sign-off still depends on external checks. No live identity provider, real moderation provider, physical phone or public deployment was used. No paid service was enabled.
 
+## Feed continuation checkpoint
+
+- The API now accepts the final lesson ID of the preceding page as an optional anchor. It applies current visibility and family filters first. A missing or withdrawn anchor restarts the eligible result set. Android tracks the server position separately from any shared lesson and drops duplicate IDs.
+- The backend suite passed 66 tests with eight emulator-only skips, including removal before and at the page boundary. Android debug assembly and test compilation passed. Updated the Postman collection.
+
+## Continuous mobile scrolling
+
+- Web viewers fetch the next page of lesson metadata near the end of the list. A slow swipe waits for the page, repeated gestures share one request and leaving the feed cancels the pending navigation. A failed page can be retried with a new swipe. Shared links and overlapping pages no longer inflate the feed offset. Guest limits are checked before opening a late result.
+- The production web build and 14 targeted Chromium tests passed, including four new page-boundary cases. The private preview on port 3000 returned the correct continuation from the local catalog. Full-screen playback, automatic replay and swipe controls remain in place.
+- **86% complete and 14% remaining** is the revised development estimate for the tested feed changes. The API still evaluates the eligible catalog before slicing pages. Measure database reads and long-session memory on representative catalogs and physical phones before launch. No paid services were enabled.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Follow the [studio session checks](documentation/quality.md#studio-session-checks) with synthetic accounts before using real accounts.

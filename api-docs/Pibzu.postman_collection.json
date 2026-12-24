@@ -295,6 +295,11 @@
                   "disabled": true
                 },
                 {
+                  "key": "after",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "offset",
                   "value": "0",
                   "disabled": true
@@ -373,6 +378,11 @@
                 },
                 {
                   "key": "grade",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "after",
                   "value": "",
                   "disabled": true
                 },

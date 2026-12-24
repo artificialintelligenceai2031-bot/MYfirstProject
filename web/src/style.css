@@ -158,3 +158,4 @@ dialog::backdrop{background:#11244288;backdrop-filter:blur(5px)}
  .app:has(.home) .headerRight{gap:8px}
  .app:has(.home) .avatar{width:42px}
 }
+.feedWait{position:absolute;left:50%;top:35%;transform:translateX(-50%);pointer-events:none;white-space:nowrap;border-radius:24px;padding:9px 16px;background:#101f3ce6;color:white}

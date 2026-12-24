@@ -32,7 +32,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class DeletionReceipt(val deleted_profile_ids: List<String>? = null)
-data class Page<T>(val items: List<T>, val total: Int)
+data class Page<T>(val items: List<T>, val total: Int, val next_offset: Int? = null)
 data class Config(
     val guest_limit: Int = 5, val comments_enabled: Boolean = false,
     val sharing_enabled: Boolean = false, val maintenance: Boolean = false,

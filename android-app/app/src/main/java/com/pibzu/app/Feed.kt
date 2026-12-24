@@ -87,6 +87,7 @@ internal fun shouldStartClip(previous: Int?, settled: Int) =
 fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Unit) {
     val initial = remember { requested }
     val clips = remember { mutableStateListOf<Video>() }
+    var after by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableIntStateOf(0) }
     var more by remember { mutableStateOf(true) }
     var regionBlocked by remember { mutableStateOf(false) }
@@ -100,7 +101,7 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
     val automatic = remember(page) { shouldStartClip(previous, page) }
     SideEffect { previous = page }
     val nearEnd = clips.size - page < 4
-    LaunchedEffect(nearEnd,retry,offset) {
+    LaunchedEffect(nearEnd,retry,offset,after) {
         if (!nearEnd || !more || error) return@LaunchedEffect
         try {
             if (BuildConfig.PHONE_DEMO) {
@@ -114,10 +115,15 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
                 try { clips += vm.api.video(headers, initial) }
                 catch (_: retrofit2.HttpException) { vm.message = "This video is taking a break." }
             }
-            val filters = if (vm.profile == null) mapOf("language" to "en") else emptyMap()
+            val filters = buildMap {
+                if (vm.profile == null) put("language", "en")
+                after?.let { put("after", it) }
+            }
             val batch = vm.api.list(headers,"feed",filters,offset)
             clips.addAll(batch.items.filterNot { v -> clips.any { it.id == v.id } })
-            offset += batch.items.size
+            // A shared lesson may already be present outside this page.
+            offset = batch.next_offset ?: (offset + batch.items.size)
+            after = batch.items.lastOrNull()?.id
             more = batch.items.isNotEmpty() && offset < batch.total
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
@@ -125,6 +131,7 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
             error = true
             if (regionBlocked) {
                 clips.clear()
+                after = null
                 offset = 0
             }
         }

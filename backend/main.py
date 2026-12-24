@@ -87,7 +87,8 @@ def languages(db: DB, page: Paging):
 @app.get(prefix+"/feed")
 @app.get(prefix+"/search")
 def feed(request: Request, user: User, db: DB, page: Paging, q: str = Query("", max_length=120),
-         category: str = "", topic: str = "", language: str = "", age_group: str = "", grade: int | None = None):
+         category: str = "", topic: str = "", language: str = "", age_group: str = "", grade: int | None = None,
+         after: str = Query("", max_length=160)):
     check(not settings(db)["maintenance"], "We'll be back soon", 503)
     profile = active_profile(db, request, user, required=False)
     allowed = allowed_catalog(db)
@@ -114,7 +115,13 @@ def feed(request: Request, user: User, db: DB, page: Paging, q: str = Query("", 
     if profile:
         videos.sort(key=lambda v: (v["language"] in profile["languages"], v["category"] in profile["topics"],
                                     v.get("grade") == profile.get("grade")), reverse=True)
-    return page(videos, lambda row: urls(request, row, saved=row["id"] in saved))
+    if after:
+        # Only look up anchors in the current viewer's allowed results. If a
+        # lesson vanished, restart and let the client discard already seen IDs.
+        page.offset = next((i + 1 for i, row in enumerate(videos) if row["id"] == after), 0)
+    result = page(videos, lambda row: urls(request, row, saved=row["id"] in saved))
+    result["next_offset"] = page.offset + len(result["items"])
+    return result
 
 
 @app.get(prefix+"/videos/{uid}")

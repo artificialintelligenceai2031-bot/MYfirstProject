@@ -1091,3 +1091,23 @@ def test_urgent_order_and_replay_after_recovery(client):
     assert client.get("videos/moon").status_code == 200
     with unit() as db:
         assert len(db.rows("audit_logs",target="moon",action="safety.hold")) == 1
+
+
+def test_feed_continuation_rechecks_visibility_after_catalog_changes(client):
+    first = client.get("feed?limit=2").json()
+    assert first["next_offset"] == 2
+    path = "feed?limit=2&offset=2&after=whale"
+    assert client.get(path).json() == client.get("feed?limit=2&offset=2").json()
+    assert client.post("videos/moon/report",json={"reason":"Review","urgent":True}).status_code == 200
+    second = client.get(path).json()
+    assert [item["id"] for item in second["items"]] == ["rainbow","bee"]
+    assert second["next_offset"] == 3 and second["total"] == 5
+    # Lost, hidden and unknown anchors behave alike. No skipped or exposed lessons.
+    assert client.post("videos/whale/report",json={"reason":"Review","urgent":True}).status_code == 200
+    restart = client.get("feed?limit=2").json()
+    assert restart["next_offset"] == 2
+    assert client.get(path).json() == restart == client.get("feed?limit=2&after=missing").json()
+    assert client.get("search?q=bee&after=whale").json() == client.get("search?q=bee").json()
+    assert client.get("feed?after="+"a"*161).status_code == 422
+    last = client.get("feed?after=garden").json()
+    assert not last["items"] and last["next_offset"] == last["total"]

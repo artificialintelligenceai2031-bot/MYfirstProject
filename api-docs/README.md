@@ -1,6 +1,12 @@
 # Pibzu API v1
 
-Import [Pibzu.postman_collection.json](Pibzu.postman_collection.json) into Postman. The collection expands the 56 FastAPI operations into 60 requests by separating decisions such as approve and reject. The API also serves Swagger UI at /docs and its schema at /openapi.json.
+Import [Pibzu.postman_collection.json](Pibzu.postman_collection.json) into Postman. The collection expands the 57 FastAPI operations into 62 requests by separating decisions such as approve and reject. The API also serves Swagger UI at /docs and its schema at /openapi.json.
+
+## Continuing a feed or search
+
+Start with the original filters and a limit. For subsequent requests, send the last returned lesson ID as `after` and the response's `next_offset` as `offset`. Keep the profile and filters unchanged. Stop on an empty page or when `next_offset` reaches `total`. With an older API, advance by the count of raw items received. A separately fetched shared lesson never counts toward that position.
+
+The API resolves `after` against the currently eligible results. If the lesson disappeared, pagination restarts at the beginning. Deduplicate by lesson ID across pages. Items inserted before a valid anchor appear on a fresh feed. Refresh from the beginning when changing profiles or filters.
 
 ## Read-only smoke test
 
