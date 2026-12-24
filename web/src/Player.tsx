@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useEffectEvent,useRef,useState} from 'react'
 import {Volume2, VolumeX, Maximize, Captions, Play, Pause, Sparkles, BadgeCheck, LoaderCircle} from 'lucide-react'
-import {allowance,useAsset,headers,mediaPath,type Video,type Profile,type MediaFailure} from './api'
+import {allowance,useAsset,headers,request,mediaPath,type Video,type Profile,type MediaFailure} from './api'
 export const time=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
 type Props={clip:Video,profile?:Profile,next?:()=>void,back?:()=>void,muted:boolean,mute:(value:boolean)=>void,block:boolean,seen:()=>void,onBreak:()=>void}
 const delays=[1000,3000]
@@ -34,7 +34,7 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
  const box=useRef<HTMLDivElement>(null)
  const start=useRef<{x:number,y:number}|null>(null)
  const [fallback,setFallback]=useState(false)
- const src=useAsset(fallback||!clip.hls_url?clip.video_url:undefined,profile,fail)
+ const src=useAsset(!failed&&(fallback||!clip.hls_url)?clip.video_url:undefined,profile,fail)
  const [rendered,setRendered]=useState(false)
  const poster=useAsset(!rendered&&!failed?clip.thumbnail_url:undefined,profile)
  const [showLoading,setShowLoading]=useState(false)
@@ -59,6 +59,42 @@ function Playback({cc,setCC,clip,profile,next,back,block,seen,onBreak,muted,mute
  const disableCaptions=useCallback(()=>setCC(false),[setCC])
  const subtitle=useAsset(cc&&!failed?clip.subtitle_url:undefined,profile,disableCaptions,true)
  const denied=useRef(false)
+ // A cached MP4 or a completely buffered stream can replay without touching the API.
+ useEffect(()=>{
+  if(failed)return
+  const video=player.current!
+  let stopped=false
+  let pending:AbortController|undefined
+  function stop(){
+   if(stopped)return
+   stopped=true
+   denied.current=true
+   pendingStart.current=false
+   video.pause()
+   video.removeAttribute('src')
+   video.load()
+   fail('unavailable')
+  }
+  async function verify(){
+   if(stopped||pending||document.hidden)return
+   const controller=new AbortController()
+   pending=controller
+   const timeout=setTimeout(()=>{controller.abort();stop()},8000)
+   try{
+    const latest=await request<Video>('/videos/'+encodeURIComponent(clip.id),undefined,profile,'GET',controller.signal)
+    if(latest.id!==clip.id)stop()
+   }catch{stop()}
+   finally{clearTimeout(timeout);pending=undefined}
+  }
+  const timer=setInterval(verify,15000)
+  document.addEventListener('visibilitychange',verify)
+  return ()=>{
+   stopped=true
+   pending?.abort()
+   clearInterval(timer)
+   document.removeEventListener('visibilitychange',verify)
+  }
+ },[clip.id,profile,failed])
  const seekTo=useRef(resume)
  function fallbackToMp4(){
   if(denied.current)return

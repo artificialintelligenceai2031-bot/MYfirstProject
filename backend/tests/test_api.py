@@ -135,6 +135,20 @@ def test_written_comments_require_adult_and_review(client):
     assert client.get("admin/users").status_code == 403
 
 
+def test_playback_visibility_uses_individual_catalog_records(client, monkeypatch):
+    def reject_scan(*args, **kwargs):
+        pytest.fail("Single-video checks should not scan collections")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.Unit, "rows", reject_scan)
+        video = client.get("videos/moon").json()
+        assert client.get(video["video_url"]).status_code == 200
+    with unit() as db:
+        db.put("languages", {"name": "English", "active": False}, "en")
+    assert client.get("videos/moon").status_code == 404
+    assert client.get(video["video_url"]).status_code == 404
+
+
 def test_configuration_and_alerts(client):
     sign_in("admin","admin")
     assert client.put("admin/settings",json={"interface_language":"fr"}).status_code == 422

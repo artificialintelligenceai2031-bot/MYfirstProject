@@ -183,6 +183,13 @@ Live credit data was unavailable. No new paid services were configured.
 - Passed 51 backend tests, 41 Firestore emulator checks, 13 Chromium parent tests, the production web build, Android debug assembly and unit test compilation. Updated the API reference. The estimate remains 70% complete and 30% remaining.
 - Recovery requires a same-day server record. Time lost before local persistence or a successful report cannot be recovered from the server. Test physical Android force-stop, concurrent playback and real sign-in before release.
 
+## Emergency removal during buffered playback
+
+- Online Android and web players recheck the current lesson about every 15 seconds. They stop on denial, a network error or an eight-second timeout. The offline demo remains disconnected. Single-lesson API checks now read the selected language and category directly to avoid scanning both collections on every check and media segment.
+- A two-tab Chromium test confirmed that an urgent report in one tab stops playback in the other and clears its buffered frames. A stalled check requires manual retry. The local private upload drill exercised FFmpeg, review, approval, publication, HLS segment access, urgent hold and removal with synthetic identities and simulated scanner and model responses.
+- Passed 52 backend tests, 42 Firestore emulator checks, all 32 Chromium tests, web production build, Android debug assembly and Android unit test compilation. No live provider or paid service was enabled.
+- Planning estimate is 71% complete and 29% remaining. Verify actual scanner and model integration, cloud media delivery, physical Android playback and time to stop under network loss before release. Polling cannot recall delivered frames immediately. Measure the additional reads under load.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Review configuration and role assignment before using real accounts.

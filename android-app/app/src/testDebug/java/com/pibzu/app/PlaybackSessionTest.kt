@@ -98,6 +98,30 @@ class PlaybackSessionTest {
         }
     }
 
+    @Test fun withdrawnLessonReleasesLoopingPlayer() {
+        compose.setContent {
+            PlaybackSession("moon", 1, false, { player("moon") }, {}, {},
+                { events.add("blocked") }, verify = { false })
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(15_100)
+        compose.runOnIdle {
+            assertEquals(listOf("play moon", "release moon", "blocked"), events)
+        }
+    }
+
+    @Test fun stalledVisibilityCheckReleasesLoopingPlayer() {
+        compose.setContent {
+            PlaybackSession("moon", 1, false, { player("moon") }, {}, {},
+                { events.add("blocked") }, verify = { kotlinx.coroutines.awaitCancellation() })
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(23_200)
+        compose.runOnIdle {
+            assertEquals(listOf("play moon", "release moon", "blocked"), events)
+        }
+    }
+
     @Test fun replacedClipCannotStartAfterLateLoad() {
         val ready = CompletableDeferred<Unit>()
         var id by mutableStateOf("moon")

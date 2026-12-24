@@ -42,6 +42,10 @@ A technical scan, automation job or status value alone cannot satisfy review. Re
 
 Assign the incident to a reviewer who did not create the video. An urgent report blocks the creator’s preview even after a successful rescan. Independent reviewers can still inspect the material until removal. If account deletion has already erased the video record, an administrator must handle the retained report. Closing an incident does not republish the video.
 
+In staging, start a short lesson on a second device, let the player buffer it fully, then file an urgent report on the first device. Check that playback stops, the last frame disappears and retry cannot recover the held lesson. Repeat with a child profile and verify the same behavior for MP4 and HLS. Record the time to stop and check the player can still move to a different approved lesson.
+
+Online Android and web players recheck the active lesson about every 15 seconds and stop on a denial, network error or eight-second timeout. The check uses the current profile when one is selected. This delay and background scheduling mean a hold cannot instantly recall already delivered frames. The separate offline demo has no live moderation connection. Measure API traffic and database reads under load before release.
+
 Acknowledge the concern and classify risk. Immediately restrict credible high-risk material, alert the trained lead and follow the [incident runbook](../legal/incident-response.md). Confirm feed, search, bookmarks, shared links, subtitles, thumbnails, media origin, manifests, segments and caches all respect the restriction. Check logged-out and signed-in access. Preserve required evidence under restricted custody. Never ask a child to repeat an upsetting experience or send a copy of suspect material. Record the decision, appeal route and follow-up before resolving the report.
 
 ## Close an account or profile

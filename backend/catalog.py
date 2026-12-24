@@ -81,7 +81,13 @@ def urgent_hold(db, uid):
 def require_visible(db, uid, profile=None):
     check(not settings(db)["maintenance"], "We'll be back soon", 503)
     row = db.get("videos", uid)
-    check(eligible(row, allowed_catalog(db), profile), "Video unavailable", 404)
+    check(row and row["status"] == "PUBLISHED", "Video unavailable", 404)
+    # Periodic player checks and HLS segments only need this video's two labels.
+    allowed = {}
+    for table, label in (("languages", row["language"]), ("categories", row["category"])):
+        entry = db.get(table, label)
+        allowed[table] = {label} if entry and entry.get("active") is True else set()
+    check(eligible(row, allowed, profile), "Video unavailable", 404)
     return row
 
 

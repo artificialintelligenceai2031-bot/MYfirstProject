@@ -196,7 +196,8 @@ internal fun PlaybackSession(
     open: suspend () -> Player?,
     attach: (Player) -> Unit,
     detach: () -> Unit,
-    failed: () -> Unit
+    failed: () -> Unit,
+    verify: (suspend () -> Boolean)? = null
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val panelOpen by rememberUpdatedState(blocked)
@@ -223,6 +224,16 @@ internal fun PlaybackSession(
             attach(player)
             player.prepare()
             lifecycle.withResumed { if (!panelOpen && active === player) player.play() }
+            // A fully buffered lesson may loop without another media request.
+            if (verify != null) {
+                while (isActive && active === player) {
+                    delay(15_000)
+                    lifecycle.withResumed { }
+                    val available = withTimeoutOrNull(8_000) { verify() } == true
+                    ensureActive()
+                    check(available)
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -326,7 +337,10 @@ private fun BoxWithConstraintsScope.Movie(
             cues = emptyList()
             playing = false
         },
-        failed = { failed = true; buffering = false }
+        failed = { failed = true; buffering = false },
+        verify = if (BuildConfig.PHONE_DEMO) null else suspend {
+            vm.api.video(vm.headers(), clip.id).id == clip.id
+        }
     )
     LaunchedEffect(player, vm.subtitles, vm.dataSaver, vm.config.video_quality) {
         player?.applyViewingPreferences(vm.subtitles, vm.dataSaver, vm.config.video_quality)
