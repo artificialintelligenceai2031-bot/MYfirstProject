@@ -33,7 +33,7 @@ Every record carries a string id. The following describes implemented data, incl
 | app_settings | Initialization marker and configuration including guest limit, maintenance and design choices |
 | reactions, bookmarks | Profile and video pair, reaction or saved state. Query by profile_id or video_id |
 | comments | Author, optional profile_id, video_id, text and moderation status |
-| reports, moderation_logs, audit_logs | Review target, decision or reason, status, actor where applicable and timestamps |
+| reports, moderation_logs, audit_logs | Review target, decision or reason, status, actor where applicable and timestamps. Reports include a revision, receipt, optional escalation and final outcome. Older reports start at revision zero. Restrict access to staff identities and incident history |
 | automation_jobs, request_keys | Job status and generation inputs. Request digest and target ID for idempotency |
 | deletion_requests | UID key, request state and timestamp for operator processing |
 

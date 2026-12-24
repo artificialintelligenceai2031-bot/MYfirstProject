@@ -161,7 +161,11 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
             VerticalPager(pager, Modifier.fillMaxSize().background(Color.Black), key = { clips[it].id }) { index ->
                 val clip = clips[index]
                 val locked = vm.profile == null && !canWatch(clip.id, vm.guestSeen, vm.config.guest_limit)
-                if (locked) {
+                if (clip.id in vm.reported) {
+                    Landing("This video is taking a break.") {
+                        TextButton(onClick = { go("explore") }) { Text("Explore") }
+                    }
+                } else if (locked) {
                     LaunchedEffect(page, clip.id) { if (page == index) go("login") }
                 } else BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     // Keep the same Coil request when an adjacent page settles.

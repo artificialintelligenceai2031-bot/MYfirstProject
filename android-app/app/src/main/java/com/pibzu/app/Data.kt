@@ -60,7 +60,7 @@ data class Parent(
     }
 }
 data class ScreenTime(val day: String, val source: String, val elapsed_ms: Long)
-data class SharedTime(val profile: Profile, val day: String, val other_ms: Long?, val own_ms: Long?)
+data class SharedTime(val profile: Profile, val day: String, val other_ms: Long?, val own_ms: Long?, val break_required: Boolean = false)
 data class Profile(
     val nickname: String, val age_group: String, val avatar: String,
     val grade: Int?, val languages: List<String>, val topics: List<String>,

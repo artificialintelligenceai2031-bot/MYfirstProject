@@ -75,10 +75,30 @@ def get_profile(uid: str, user: User, db: DB):
     return profile_view(owned_profile(db, user, uid))
 
 
+def local_clock(profile):
+    return datetime.now(ZoneInfo(profile["settings"]["timezone"]))
+
+
+def break_required(profile, clock, totals):
+    settings = profile["settings"]
+    start, end = settings["bedtime"], settings["wake_time"]
+    current = clock.strftime("%H:%M")
+    resting = (current >= start or current < end) if start > end else start <= current < end
+    return resting or sum(totals.values()) >= settings["daily_minutes"] * 60_000
+
+
+def check_playback(db, profile):
+    clock = local_clock(profile)
+    record = db.get("screen_time", profile["id"])
+    totals = record["totals"] if record and record["day"] == clock.date().isoformat() else {}
+    check(not break_required(profile, clock, totals), "Time for a break", 403)
+
+
 @router.post("/profiles/{uid}/screen-time")
 def sync_screen_time(uid: str, data: ScreenTime, user: User, db: DB):
     profile = owned_profile(db, user, uid)
-    day = datetime.now(ZoneInfo(profile["settings"]["timezone"])).date().isoformat()
+    clock = local_clock(profile)
+    day = clock.date().isoformat()
     # Return updated settings before asking a client in a different zone to retry.
     if data.day != day:
         return {"profile": profile_view(profile), "day": day, "own_ms": None, "other_ms": None}
@@ -94,6 +114,7 @@ def sync_screen_time(uid: str, data: ScreenTime, user: User, db: DB):
         db.delete("screen_time", uid)
     own = totals.get(data.source, 0)
     return {"profile": profile_view(profile), "day": day,
+            "break_required": break_required(profile, clock, totals),
             "own_ms": own, "other_ms": sum(totals.values()) - own}
 
 
@@ -226,11 +247,15 @@ def comments(uid: str, request: Request, user: User, db: DB, page: Paging):
 
 @router.post("/videos/{uid}/report")
 def report(uid: str, data: Report, request: Request, user: User, db: DB):
-    row = require_visible(db, uid, active_profile(db, request, user, required=False, reporting=True))
+    profile = active_profile(db, request, user, required=False, reporting=True)
+    report_id = intended_id(db, request, user.uid or "guest", data)
+    # A retry after a lost response must neither reopen a case nor quarantine twice.
+    if db.get("reports", report_id):
+        return {"reported": True}
+    row = require_visible(db, uid, profile)
     if data.urgent:
         db.put("videos", {**row, "status": "QUARANTINED", "reason": "Safety review required"})
         db.audit("report", "safety.hold", uid)
-    report_id = intended_id(db, request, user.uid or "guest", data)
-    if not db.get("reports", report_id):
-        db.put("reports", {**data.model_dump(), "video_id": uid, "status": "OPEN", "created_at": now()}, report_id)
+    db.put("reports", {**data.model_dump(), "video_id": uid, "status": "OPEN",
+                       "revision": 0, "created_at": now()}, report_id)
     return {"reported": True}

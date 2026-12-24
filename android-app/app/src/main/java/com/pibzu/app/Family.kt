@@ -56,6 +56,8 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
     var ready by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var busy by mutableStateOf(false)
+    var reported by mutableStateOf(emptySet<String>())
+        private set
     var breakTime by mutableStateOf(false)
     var changed by mutableIntStateOf(0)
     var saved by mutableStateOf(emptyMap<String,Boolean>())
@@ -119,7 +121,7 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
     suspend fun headers() = repo.headers(profile)
     suspend fun adult() = repo.headers(parent = true)
     private fun sourceKey(id: String) = stringPreferencesKey("time_source_$id")
-    private data class Checkpoint(val local: ScreenTime, val otherMs: Long)
+    private data class Checkpoint(val local: ScreenTime, val otherMs: Long, val breakRequired: Boolean)
     private val shared = mutableMapOf<String, Checkpoint>()
     private fun otherMillis(id: String, date: String) = shared[id]?.takeIf { it.local.day == date }?.otherMs ?: 0L
 
@@ -183,8 +185,8 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
             if (local > stored) usage.save(Usage(child.id, result.day, local))
             currentCoroutineContext().ensureActive()
             if (generation != changed || profile != child) return
-            shared[child.id] = Checkpoint(report.copy(elapsed_ms = acknowledged), other)
-            latest.settings.restTime() || local + other >= latest.settings.daily_minutes * 60_000L
+            shared[child.id] = Checkpoint(report.copy(elapsed_ms = acknowledged), other, result.break_required)
+            result.break_required || latest.settings.restTime() || local + other >= latest.settings.daily_minutes * 60_000L
         }
         if (latest != child) {
             saved = emptyMap()
@@ -221,6 +223,7 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
         prefs.edit { if (child == null) it.remove(selected) else it[selected] = child.id }
         profile = child
         saved = emptyMap()
+        reported = emptySet()
         breakTime = false
         tick()
         changed++
@@ -286,7 +289,10 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
                 total = (usage.millis(p.id, date) ?: 0L) + delta
                 if (delta > 0) usage.save(Usage(p.id, date, total))
             }
-            if (profile == p) breakTime = p.settings.restTime() || total + otherMillis(p.id, day(p)) >= p.settings.daily_minutes * 60_000L
+            if (profile == p) {
+                breakTime = shared[p.id]?.breakRequired == true || p.settings.restTime() ||
+                    total + otherMillis(p.id, day(p)) >= p.settings.daily_minutes * 60_000L
+            }
         }
     }
     suspend fun begin(v: Video): Boolean {
@@ -302,8 +308,34 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
         return true
     }
     fun send(video: Video, path: String, payload: Map<String, Any>, feedback: String) = perform {
-        api.post(headers(), "videos/${video.id}/$path", payload)
+        val endpoint = "videos/${video.id}/$path"
+        if (path == "report") {
+            val generation = changed
+            val identity = headers()
+            deliverReport(identity) { account ->
+                if (generation != changed) throw CancellationException()
+                api.post(account, endpoint, payload)
+            }
+            if (generation != changed) return@perform
+            if (payload["urgent"] == true) reported = reported + video.id
+        } else api.post(headers(), endpoint, payload)
         if (path == "bookmark") saved = saved + (video.id to (payload["saved"] == true))
         message = feedback
     }
+}
+
+// Preserve the same identity and request ID if the response was lost after the
+// server accepted the report. Do not retry permission or validation failures.
+internal suspend fun deliverReport(identity: HeadersMap, post: suspend (HeadersMap) -> Unit) {
+    val headers = identity + ("Idempotency-Key" to java.util.UUID.randomUUID().toString())
+    try {
+        post(headers)
+        return
+    } catch (error: retrofit2.HttpException) {
+        if (error.code() !in setOf(408, 500, 502, 503, 504)) throw error
+    } catch (_: java.io.IOException) {
+        currentCoroutineContext().ensureActive()
+    }
+    delay(300)
+    post(headers)
 }

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {catalogPayload, guardianApproval, isAdmin, videoActions, safeDesign, scheduleISO} from '../app/logic.ts'
+import {incidentActions, catalogPayload, guardianApproval, isAdmin, videoActions, safeDesign, scheduleISO} from '../app/logic.ts'
 
 test('only explicit admin roles grant administration', () => {
   for (const roles of [[], ['creator','teacher'], ['moderator'], ['not_admin']])
@@ -71,4 +71,23 @@ test('country switches are independent, default closed and stay out of other cat
     assert.deepEqual(catalogPayload('country_settings',form),{...base,guest_enabled,creator_enabled})
     assert.deepEqual(catalogPayload('languages',form),base)
   }
+})
+
+test('incident actions require independence, acknowledgment and a second urgent reviewer',()=>{
+  const row={independent:true,status:'OPEN',video_status:'PUBLISHED',urgent:false,revision:0}
+  assert.ok(incidentActions(row,'lead').acknowledge)
+  assert.ok(incidentActions(row,'lead').escalate)
+  assert.equal(incidentActions(row,'lead').resolve,false)
+  const urgent={...row,urgent:true,acknowledged_by:'first',escalated_by:'lead',video_status:'QUARANTINED'}
+  assert.equal(incidentActions(urgent,'lead').resolve,false)
+  assert.equal(incidentActions({...urgent,escalated_by:undefined},'first').resolve,false)
+  assert.ok(incidentActions(urgent,'first').resolve)
+  assert.ok(incidentActions(urgent,'second').resolve)
+  assert.equal(incidentActions({...urgent,video_status:'SCHEDULED'},'second').resolve,false)
+  for(const change of [{independent:false},{status:'RESOLVED'}]){
+    const a=incidentActions({...row,...change},'first')
+    assert.ok(!a.acknowledge&&!a.escalate&&!a.resolve)
+  }
+  for(const status of ['DELETED','REMOVED'])
+    assert.equal(incidentActions({...urgent,video_status:status},'second').outcome,'REMOVED')
 })

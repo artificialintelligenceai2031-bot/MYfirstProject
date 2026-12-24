@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {Heart,Bookmark,Ellipsis,Search,ChevronDown,ChevronRight,BookOpen,Compass,House,UserRound,LockKeyhole,Flag,X,Sparkles,Play,Check,Share2,ArrowRight,Lightbulb,ListVideo,MessageCircle,ShieldCheck,Sun,Globe} from 'lucide-react'
 import {Family} from './family'
 import {Player,time} from './Player'
-import {ViewingUnavailable,useAsset,request,syncTime,finishViewing,type Page,type Video,type Profile,type Config,type Label} from './api'
+import {reportLesson,ViewingUnavailable,useAsset,request,syncTime,finishViewing,type Page,type Video,type Profile,type Config,type Label} from './api'
 import '@fontsource-variable/nunito'
 import './style.css'
 
@@ -238,7 +238,7 @@ function Viewer({profile,scope}:{profile?:Profile,scope:(p?:Profile)=>void}){
  <button onClick={()=>setMenu('Break')}><Sun/>Take a Break</button>
  <button onClick={()=>setMenu('Parent')}><ShieldCheck/>Parent area</button></>}
  {menu==='Comments'&&<><h2>Safe comments</h2>{discussion.map((text,i)=><p key={i}>{text}</p>)}{comments.map(text=><button key={text} className="outline" onClick={()=>run(async()=>{await send('comment',{text});notify('Thanks for your comment!')})}>{text}</button>)}</>}
- {menu==='Report'&&<><h2>What’s wrong?</h2>{['Scary or unsafe','Wrong information','Not an animation','Something else'].map((reason,i)=><button className="outline" key={reason} onClick={()=>run(async()=>{await send('report',{reason,urgent:i===0});if(i===0){choose(0);reload(reset+1)}notify('Thank you for telling us.')})}>{reason}</button>)}</>}
+ {menu==='Report'&&<><h2>What’s wrong?</h2>{['Scary or unsafe','Wrong information','Not an animation','Something else'].map((reason,i)=><button className="outline" key={reason} disabled={busy} onClick={()=>run(async()=>{await reportLesson(active.id,reason,i===0,profile);if(i===0){choose(0);reload(reset+1)}notify('Thank you for telling us.')})}>{reason}</button>)}</>}
  {menu==='Notice'&&<><h2 role="status">{message}</h2><button className="primary" onClick={close}>Okay</button></>}
  </Dialog>}
  </div>

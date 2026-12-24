@@ -34,6 +34,8 @@ EXAMPLES = {
     "Schedule": dict(scheduled_at="{{scheduledAt}}"),
     "Config": dict(guest_limit=5),
     "Catalog": dict(name="Space", active=True),
+    "IncidentUpdate": dict(revision=0),
+    "IncidentResolution": dict(revision=1, outcome="REMOVED", confirmed=False),
     "Decision": dict(reason="Review test decision"),
     "Job": dict(topic="Space", language="en", objective="Explain moonlight.", age_group="all",
                 kind="educational-video"),

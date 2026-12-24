@@ -130,7 +130,9 @@ def asset(uid: str, filename: str, request: Request, user: User, db: DB):
     check(row["status"] != "REMOVED", "Video unavailable", 404)
     owner = bool(user.uid) and user.uid == row["creator_id"]
     if "X-Profile-Id" in request.headers:
-        require_visible(db, uid, active_profile(db, request, user))
+        profile = active_profile(db, request, user)
+        require_visible(db, uid, profile)
+        family.check_playback(db, profile)
     elif owner and row["status"] in {"AI_REVIEW", "HUMAN_REVIEW", "APPROVED", "SCHEDULED"}:
         user.creator(db)
         # A rescan can change the workflow state before the incident is closed.

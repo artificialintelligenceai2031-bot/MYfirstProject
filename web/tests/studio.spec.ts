@@ -8,7 +8,7 @@ test.beforeAll(async()=>{
   const entry=resolve('tests/fixture.jsx')
   const result=await build({
     configFile:false,logLevel:'error',
-    resolve:{dedupe:['react','react-dom','lucide-react']},
+    resolve:{alias:{'@pibzu/studio-ui':resolve('../studio-ui/index.tsx')},dedupe:['react','react-dom','lucide-react']},
     define:{
       'process.env.NODE_ENV':'"production"',
       'process.env.NEXT_PUBLIC_API_URL':'"http://127.0.0.1:3190/api/v1"',
@@ -36,9 +36,11 @@ test.beforeAll(async()=>{
         if(id===entry) return `
           import {createRoot} from 'react-dom/client'
           import {Studio,useStudio,privateFetch,Media} from '../../studio-ui/index.tsx'
+          import {Reports} from '../../admin-portal/app/Records.tsx'
           function Form(){
             const {account,token}=useStudio()
             return <><input aria-label="Draft"/><p>{account.roles.join(',')}</p>
+              {location.search==='?review' && <Reports/>}
               {location.hash==='#media' && <Media video={{video_url:'/api/v1/preview'}}/>}
               <button onClick={()=>privateFetch(token,'/api/v1/chunk',{method:'PUT'}).catch(()=>{})}>Upload</button></>
           }
@@ -55,7 +57,7 @@ async function open(page:Page,mode='admin',media=false){
   await page.route('**/studio?*',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}))
   await page.route('**/api/v1/me',route=>{
     const valid=route.request().headers().authorization==='Bearer fresh'
-    return route.fulfill({status:valid?200:401,json:{uid:'tester',roles:[mode],adult_verified:true}})
+    return route.fulfill({status:valid?200:401,json:{uid:'tester',roles:[mode==='review'?'moderator':mode],adult_verified:true}})
   })
   await page.goto('/studio?'+mode+(media?'#media':''))
   await page.addScriptTag({content:script})
@@ -140,4 +142,33 @@ test('a different identity cannot inherit an open workspace',async({page})=>{
   await page.getByRole('button',{name:'Refresh'}).click()
   await expect(page.getByLabel('Draft')).toHaveCount(0)
   await expect(page.getByRole('alert')).toContainText('could not be verified')
+})
+
+test('case escalation hands off to a different reviewer and closure confirms the outcome',async({page})=>{
+  const record={id:'case',video_id:'moon',created_at:'2026-01-02T08:00:00Z',reason:'Check lesson',
+    independent:true,status:'OPEN',video_status:'PUBLISHED',revision:0,urgent:false,acknowledged_by:'',escalated_by:''}
+  const actions:unknown[]=[]
+  await page.route('**/api/v1/admin/reports**',async route=>{
+    const request=route.request()
+    if(request.method()==='GET'){
+      const items=record.status==='OPEN'?[record]:[]
+      return route.fulfill({json:{items,total:items.length}})
+    }
+    const action=request.url().split('/').pop()
+    actions.push([action,request.postDataJSON()])
+    if(action==='escalate')Object.assign(record,{urgent:true,revision:1,video_status:'QUARANTINED',
+      acknowledged_by:'tester',escalated_by:'tester'})
+    if(action==='resolve')record.status='RESOLVED'
+    await route.fulfill({json:record})
+  })
+  page.on('dialog',dialog=>dialog.accept())
+  await open(page,'review')
+  await page.getByRole('button',{name:'Escalate and hold'}).click()
+  await expect(page.getByText('A second reviewer must close this urgent report.')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Clear report and close'})).toHaveCount(0)
+  record.acknowledged_by=record.escalated_by='other-reviewer'
+  await page.getByRole('button',{name:'Refresh'}).click()
+  await page.getByRole('button',{name:'Clear report and close'}).click()
+  await expect(page.getByText('No records in this view.')).toBeVisible()
+  expect(actions).toEqual([['escalate',{revision:0}],['resolve',{revision:1,outcome:'CLEARED',confirmed:true}]])
 })

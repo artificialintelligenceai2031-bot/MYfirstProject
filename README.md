@@ -10,6 +10,10 @@ Android-first animated learning platform in development. Start with [the project
 
 Follow the [country access and recovery guide](documentation/markets.md). Cloud viewing starts closed. Guest, family and creator access have separate approvals. Existing creators and their previously approved lessons need fresh review when migrating. Keep the local preview private.
 
+## Playback limits and incident response
+
+Deploy the matching API, viewers and Admin Studio. Child media requests enforce synchronized time limits. Urgent reports require two reviewers to close. Follow the [safeguarding checks](documentation/safeguarding.md#respond-to-reports) before enabling public access.
+
 ## Local guest experience
 
 Use Python 3.12, FFmpeg with ffprobe, and Node 24. From the repository root in two terminals:

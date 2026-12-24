@@ -97,7 +97,7 @@ export function useAsset(url?:string,profile?:Profile,onFailure?:(reason:MediaFa
  },[url,profile,onFailure,caption])
  return !url?undefined:!profile&&!caption?mediaPath(url):asset?.url===url?asset?.src:undefined
 }
-const shared=new WeakMap<Profile,{day:string,other_ms:number,source:string,elapsed_ms:number}>()
+const shared=new WeakMap<Profile,{day:string,other_ms:number,break_required?:boolean,source:string,elapsed_ms:number}>()
 const finalReports=new WeakMap<Profile,number>()
 
 function viewingClock(p:Profile,increment=0){
@@ -133,7 +133,7 @@ export function finishViewing(p:Profile){
 
 export async function syncTime(p:Profile,signal:AbortSignal){
  const report=timeReport(p)
- const result=await request<{profile:Profile,day:string,other_ms:number,own_ms?:number}>(
+ const result=await request<{profile:Profile,day:string,other_ms:number,own_ms?:number,break_required?:boolean}>(
   timePath(p),report,undefined,'POST',signal)
  if(signal.aborted)throw Error()
  if(result.profile.id!==p.id)throw Error()
@@ -146,7 +146,7 @@ export async function syncTime(p:Profile,signal:AbortSignal){
   const [day,seconds,source]=localStorage.getItem(key)?.split('/')||[]
   if(day!==report.day||source!==report.source)throw Error()
   if(acknowledged>Number(seconds)*1000)localStorage.setItem(key,[day,acknowledged/1000,source].join('/'))
-  shared.set(p,{...report,elapsed_ms:acknowledged,other_ms:result.other_ms})
+  shared.set(p,{...report,elapsed_ms:acknowledged,other_ms:result.other_ms,break_required:result.break_required})
   finalReports.delete(p)
  }
  return result.profile
@@ -158,7 +158,28 @@ export function allowance(p:Profile,increment=0){
  const remote=shared.get(p)
  const extra=remote?.day===day?remote.other_ms/1000:0
  const night=bedtime>wake_time?current>=bedtime||current<wake_time:current>=bedtime&&current<wake_time
- return !night && count+extra<daily_minutes*60
+ return !remote?.break_required && !night && count+extra<daily_minutes*60
 }
 
 export class ViewingUnavailable extends Error {}
+
+// Retry only ambiguous delivery failures. Reuse the original identity and key so
+// a lost acknowledgment after quarantine cannot create another incident.
+export async function reportLesson(id:string,reason:string,urgent:boolean,profile?:Profile){
+ const options=await headers(profile)
+ options['Content-Type']='application/json'
+ options['Idempotency-Key']=crypto.randomUUID()
+ const url=base+'/videos/'+encodeURIComponent(id)+'/report'
+ const body=JSON.stringify({reason,urgent})
+ for(let attempt=0;attempt<2;attempt++){
+  let response:Response
+  try{
+   response=await fetch(url,{method:'POST',headers:options,body,redirect:'error',signal:AbortSignal.timeout(8000)})
+  }catch(error){
+   if(attempt || !(error instanceof TypeError || error instanceof DOMException && error.name==='TimeoutError'))throw error
+   continue
+  }
+  if(response.ok)return
+  if(attempt || ![408,500,502,503,504].includes(response.status))throw Error('Report not confirmed')
+ }
+}

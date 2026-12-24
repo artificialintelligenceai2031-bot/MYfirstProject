@@ -1,7 +1,7 @@
 import { useState, ReactNode } from 'react'
 import { useStudio, useData, Empty, Pagination, Entry, Creator, Status, List, Loading, request, Alert, ageLabel, ages, Config } from '@pibzu/studio-ui'
 import { LinkedVideo } from './Review'
-import { catalogPayload, guardianApproval, isAdmin } from './logic'
+import { type Incident, incidentActions, catalogPayload, guardianApproval, isAdmin } from './logic'
 
 type Row = {id:string}
 type RecordListProps<T extends Row> = {
@@ -105,17 +105,49 @@ export function Creators({teacher=false}:{teacher?:boolean}) {
 }
 
 export function Reports() {
-  const {run,busy,token} = useStudio()
-  return <Records<Row & {reason:string,status:string,urgent:boolean,video_id:string}> collection="reports" stages={['OPEN','RESOLVED']} initial="OPEN">{r => <>
-    <div className="actions justify-between"><h3>{r.urgent?'Urgent safety report':'Report'}</h3><Status value={r.status}/></div>
-    {r.urgent ? <Alert>{r.reason}</Alert> : <p>{r.reason}</p>}
-    <LinkedVideo id={r.video_id}/>
-    {r.status === 'OPEN' && <button disabled={busy} onClick={() => {
-      if (confirm('Confirm that the incident was investigated and all required escalation steps are complete. This does not restore the video.')) {
-        run(async () => { await request(token,'/admin/reports/'+r.id+'/resolve','POST',{}) },'Report resolved.')
+  const {run,busy,token,account} = useStudio()
+  function review(r:Incident) {
+    const actions = incidentActions(r, account.uid)
+    function submit(action:'acknowledge'|'escalate'|'resolve'){
+      const prompts = {
+        acknowledge:'Record that you received this report and will investigate it?',
+        escalate:'Make this urgent and immediately hold the lesson? Contact the safeguarding lead separately.',
+        resolve:'Confirm the investigation and all required escalation steps are complete. Closing this case leaves the video status unchanged.',
       }
-    }}>Resolve report</button>}
-  </>}</Records>
+      if (!confirm(prompts[action])) return
+      const body = action==='resolve'
+        ? {revision:r.revision,confirmed:true,outcome:actions.outcome}
+        : {revision:r.revision}
+      run(async()=>{await request(token,'/admin/reports/'+encodeURIComponent(r.id)+'/'+action,'POST',body)},'Report updated.')
+    }
+    return <>
+      <div className="actions justify-between"><h3>{r.urgent?'Urgent safety report':'Report'}</h3>
+        <Status value={r.status==='OPEN'&&r.acknowledged_by?'Acknowledged':r.status}/>
+      </div>
+      <p>Case {r.id} {r.created_at && <>· {new Date(r.created_at).toLocaleString()}</>}</p>
+      {r.urgent ? <Alert>{r.reason}</Alert> : <p>{r.reason}</p>}
+      {r.acknowledged_at && <p>Received by {r.acknowledged_by===account.uid?'you':'a reviewer'} · {new Date(r.acknowledged_at).toLocaleString()}</p>}
+      {r.escalated_at && <p>Escalated · {new Date(r.escalated_at).toLocaleString()}</p>}
+      {r.resolved_at && <p>Closed · {new Date(r.resolved_at).toLocaleString()} · {r.outcome==='REMOVED'?'Lesson removed':'Investigation cleared'}</p>}
+      <p>Lesson · {r.video_status}</p>
+      {!['REMOVED','DELETED'].includes(r.video_status) && <LinkedVideo id={r.video_id}/>}
+      {r.status==='OPEN' && <>
+        {!r.independent && <Alert>Another eligible reviewer must handle this report.</Alert>}
+        {r.urgent && <p>Follow the incident procedure immediately. Notify the safeguarding lead separately.</p>}
+        {actions.second && <p>A second reviewer must close this urgent report.</p>}
+        {actions.exposed && <Alert>Hold this lesson before closing the case.</Alert>}
+        <div className="actions">
+          {actions.acknowledge && <button disabled={busy} onClick={()=>submit('acknowledge')}>Acknowledge report</button>}
+          {actions.escalate && <button className="danger" disabled={busy} onClick={()=>submit('escalate')}>Escalate and hold</button>}
+          {actions.resolve && <button disabled={busy} onClick={()=>submit('resolve')}>{actions.outcome==='REMOVED'?'Confirm removal and close':'Clear report and close'}</button>}
+        </div>
+      </>}
+    </>
+  }
+  return <>
+    <p className="mb-5">Unacknowledged urgent cases appear first, oldest first. Refresh before acting on a report.</p>
+    <Records<Incident> collection="reports" stages={['OPEN','RESOLVED']} initial="OPEN">{review}</Records>
+  </>
 }
 
 export function Comments() {

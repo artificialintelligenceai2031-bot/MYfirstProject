@@ -30,9 +30,19 @@ test('an urgent guest report removes the lesson from feed and playback',async({p
   await expect(buffered).toHaveJSProperty('paused',false)
   await page.goto('/?watch=rainbow')
   await expect(page.getByRole('heading',{name:'How Rainbows Form'})).toBeVisible()
+  const keys:string[]=[]
+  await page.route('**/api/v1/videos/rainbow/report',async route=>{
+    keys.push(route.request().headers()['idempotency-key'])
+    if(keys.length===1){
+      expect((await route.fetch()).status()).toBe(200)
+      await route.abort('connectionreset')
+    }else await route.continue()
+  })
   for(const name of ['More','Report video','Scary or unsafe'])
     await page.getByRole('button',{name,exact:true}).click()
   await expect(page.getByText('Thank you for telling us.')).toBeVisible()
+  expect(keys[0]).toBeTruthy()
+  expect(keys).toEqual([keys[0],keys[0]])
   const feed = await (await request.get('/api/v1/feed')).json()
   expect(feed.total).toBe(5)
   expect((await request.get('/api/v1/media/rainbow/rainbow.mp4')).status()).toBe(404)
@@ -98,4 +108,14 @@ test('regional restrictions leave parent access and a working retry',async({page
   await page.unroute(feed)
   await page.getByRole('button',{name:'Try Again'}).click()
   await expect(page.locator('video')).toHaveJSProperty('paused',false)
+})
+
+test('a denied report is not retried or acknowledged as delivered',async({page})=>{
+  let attempts=0
+  await page.route('**/api/v1/videos/moon/report',route=>{attempts++;return route.fulfill({status:403})})
+  await page.goto('/?watch=moon')
+  for(const name of ['More','Report video','Scary or unsafe'])
+    await page.getByRole('button',{name,exact:true}).click()
+  await expect(page.getByText('We couldn’t do that. Please try again.')).toBeVisible()
+  expect(attempts).toBe(1)
 })

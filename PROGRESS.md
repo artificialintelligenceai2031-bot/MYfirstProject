@@ -238,11 +238,32 @@ Live credit data was unavailable. No new paid services were configured.
 - Seven Admin Studio tests and six Creator Studio tests passed. Both production builds contain the new session checks. Verified a canceled session cannot send a queued write while credentials are pending. The loopback preview on port 3000 returned the six bundled lessons.
 - Planning estimate is **81% complete and 19% remaining** after the studio safeguards and regression coverage. Live Google sign-in, revocation propagation, device testing and public launch approvals remain outstanding. No paid services or live deployments were activated.
 
+## Server-enforced playback breaks
+
+- Added the profile time zone and the synchronized daily total to the checks on every child-profile media request. Web and Android also honor the server break decision on sync. Reporting, parent controls and time synchronization remain available. Guest mode has its own limits.
+- Four focused API cases and a phone-width Chromium test passed. Coverage includes byte ranges, HLS variants and segments, captions, exact rest boundaries, two reporting devices and a new local day. Previously delivered bytes and unreported time still depend on the client.
+
+## Incident containment and recovery
+
+- Open reports now prioritize urgent unacknowledged cases before pagination. Staff can acknowledge and escalate a routine case. Escalation holds the lesson in the same database transaction. An independent second reviewer must close urgent cases with a confirmed outcome. Stale revisions are rejected. Case closure leaves the lesson offline until the normal review and release steps succeed.
+- A retried report with the same request key cannot quarantine an already reviewed lesson a second time. The API suite passed 65 tests with eight emulator-only skips. Android debug assembly and test compilation passed. Updated Postman examples for the new decision contract.
+
+## Staff response controls
+
+- Added an Admin Studio case timeline, receipt and escalation controls, lesson status, independent reviewer prompts and status-specific closure actions. Escalation is internal. External notification remains a staff responsibility.
+- Eight Admin Studio tests and its production build passed. Firestore emulator checks passed 57 cases with one SQLite-only skip.
+
+## Safety report delivery and recovery
+
+- Web and connected Android clients retry a transient delivery failure once with the same request ID. A permission denial does not trigger a retry. The Android feed drops the reported player on confirmed urgent delivery. The separate offline demo cannot submit reports.
+- Passed 24 Chromium guest and family tests and six studio browser tests using simulated sign-in. The lost-response case exercised the real local report endpoint. Confirmed the reviewer handoff and reviewed the two-person escalation rule. The web build and Android debug build and test compilation passed. The private port 3000 preview returned six development lessons.
+- **85% complete and 15% remaining** is a planning estimate based on server-side playback enforcement, incident containment, independent review and report recovery. Production sign-off still depends on external checks. No live identity provider, real moderation provider, physical phone or public deployment was used. No paid service was enabled.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Follow the [studio session checks](documentation/quality.md#studio-session-checks) with synthetic accounts before using real accounts.
 2. Follow README.md and test playback, five distinct guest videos, reporting, parental consent, time limits and profile switching on an emulator and a low-memory device. The offline demo covers five bundled clips. The connected app still needs physical-device tests and release signing.
-3. Exercise a private upload through the scanner, review, approval, HLS playback and emergency removal. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Verify deployment assumptions and actual pricing. Validate automation against sandbox providers before enabling it.
+3. Repeat the local upload and emergency removal drill with approved live scanner and moderation services in isolated staging. Rehearse escalation and a two-person handoff with trained staff. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Verify deployment assumptions and actual pricing. Validate automation against sandbox providers before enabling it.
 4. Validate the shared timer and the new family access workflow with external verification in staging. Confirm the scope of guardian authority per child, validate trusted region injection, origin isolation, creator migration and guest controls in staging, and complete child safety review, licensing, accessibility and supervised usability checks before release. Review all policy drafts. The six bundled development lessons require human sign-off before any public use.
 
 This is an initial development build. Google login, live moderation, cloud integration, store submission and public access have not been validated end to end. See documentation/quality.md and documentation/release.md.

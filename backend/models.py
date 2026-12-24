@@ -108,6 +108,15 @@ class Decision(Model):
     reason: str = Field("", max_length=500)
 
 
+class IncidentUpdate(Model):
+    revision: int = Field(ge=0, strict=True)
+
+
+class IncidentResolution(IncidentUpdate):
+    outcome: Literal["CLEARED", "REMOVED"]
+    confirmed: bool = Field(strict=True)
+
+
 class Report(Model):
     reason: str = Field(min_length=1, max_length=500)
     urgent: bool = False

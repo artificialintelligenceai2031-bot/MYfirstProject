@@ -39,7 +39,7 @@ fun MoviePanel(vm: Family, v: Video, section: String, select: (String) -> Unit) 
                     "Report" -> {
                         Text("Tell us what went wrong.")
                         listOf("Scary or unsafe", "Hurtful words", "Not for kids", "Something else").forEach { reason ->
-                            OutlinedButton(onClick = {
+                            OutlinedButton(enabled = !vm.busy, onClick = {
                                 vm.send(v,"report",mapOf("reason" to reason, "urgent" to (reason == "Scary or unsafe")),"Thank you for telling us!")
                                 close()
                             }) { Text(reason) }

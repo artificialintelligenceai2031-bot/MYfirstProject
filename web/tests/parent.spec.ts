@@ -319,3 +319,16 @@ test('renewal binds consent to the displayed notice and refetches account status
  expect((await accepted).postDataJSON()).toEqual({accepted:true,version:'family-2',scope:'review.market'})
  await expect(page.getByRole('button',{name:'Add a profile'})).toBeVisible()
 })
+
+test('server break stops a child even when the device clock permits viewing',async({page})=>{
+ await page.clock.install()
+ const settings=await family(page)
+ await page.route('**/api/v1/profiles/Pia/screen-time',route=>route.fulfill({json:{
+  profile:{id:'Pia',nickname:'Pia',avatar:'bee',age_group:'6-8',settings},
+  day:'2026-01-02',other_ms:0,break_required:true
+ }}))
+ await page.clock.fastForward(15000)
+ await expect(page.getByRole('dialog',{name:'Break'})).toBeVisible()
+ await expect(page.locator('video')).toHaveJSProperty('paused',true)
+ await expect(page.getByRole('button',{name:'Parent area'})).toBeVisible()
+})

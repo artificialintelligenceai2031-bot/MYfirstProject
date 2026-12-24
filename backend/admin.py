@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, Depends, Request
 from access import DB, Paging, User, approved_creator, creator_market, intended_id, settings
 from catalog import allowed_catalog, source_allowed, studio_video, urgent_hold, urls
 from creator import schedule
-from models import Catalog, Config, Decision, GuardianReview, Job, JobStatus, Schedule
+from models import Catalog, Config, Decision, GuardianReview, IncidentResolution, IncidentUpdate, Job, JobStatus, Schedule
 from storage import check, key, now
 
 
@@ -29,6 +29,16 @@ def records(collection: Resource, request: Request, user: User, db: DB, page: Pa
     user.require()
     check(user.admin or (user.reviewer and collection in {"videos","reports","comments","categories","languages"}))
     rows = db.rows(collection, **({"status": status} if status else {}))
+    if collection == "reports":
+        # Put the oldest unacknowledged urgent reports first, before pagination.
+        rows.sort(key=lambda r: (r["status"] != "OPEN", not r["urgent"],
+                                 bool(r.get("acknowledged_at")), r.get("created_at", ""), r["id"]))
+        def summary(row):
+            video = db.get("videos", row["video_id"])
+            return {**row, "revision": row.get("revision", 0),
+                    "video_status": video["status"] if video else "DELETED",
+                    "independent": video["creator_id"] != user.uid if video else user.admin}
+        return page(rows, summary)
     if collection == "videos":
         sources = {}
         return page(rows, lambda row: studio_video(db, request, row, sources))
@@ -143,20 +153,61 @@ def comment_decision(uid: str, action: Literal["approve","reject"], user: User, 
     return db.put("comments", {**row, "status": "APPROVED" if action == "approve" else "REJECTED"})
 
 
-@router.post("/admin/reports/{uid}/resolve")
-def resolve(uid: str, user: User, db: DB):
+def incident(db, user, uid):
     check(user.reviewer)
     row = db.get("reports", uid, True)
     video = db.get("videos", row["video_id"])
     if video is None:
-        # Safety records can outlive the account and its video metadata.
         check(user.admin, "Administrator review required for deleted content")
     else:
         check(video["creator_id"] != user.uid, "Independent incident review required")
-    if row["status"] == "RESOLVED":
+    return row, video
+
+
+def current_incident(row, data):
+    check(row["status"] == "OPEN" and row.get("revision", 0) == data.revision,
+          "This report changed. Refresh before continuing.", 409)
+
+
+@router.post("/admin/reports/{uid}/resolve")
+def resolve(uid: str, data: IncidentResolution, user: User, db: DB):
+    row, video = incident(db, user, uid)
+    check(data.confirmed, "Confirm investigation and required follow-up", 422)
+    if (row.get("resolved_by") == user.uid and row.get("outcome") == data.outcome
+            and row["status"] == "RESOLVED" and row["revision"] == data.revision + 1):
         return row
+    current_incident(row, data)
+    check(row.get("acknowledged_by"), "Acknowledge the report first", 409)
+    if row["urgent"]:
+        check(user.uid != (row.get("escalated_by") or row["acknowledged_by"]),
+              "Another reviewer must close an urgent incident")
+        check(not video or video["status"] not in {"PUBLISHED", "SCHEDULED", "APPROVED"},
+              "Contain the lesson before closing this report", 409)
+    removed = not video or video["status"] == "REMOVED"
+    check(removed == (data.outcome == "REMOVED"), "Outcome must match the lesson status", 409)
     db.audit(user.uid, "report.resolve", uid)
-    return db.put("reports", {**row, "status": "RESOLVED"})
+    return db.put("reports", {**row, "status": "RESOLVED", "resolved_by": user.uid,
+                              "resolved_at": now(), "outcome": data.outcome, "revision": data.revision + 1})
+
+
+@router.post("/admin/reports/{uid}/{action}")
+def triage(uid: str, action: Literal["acknowledge", "escalate"], data: IncidentUpdate, user: User, db: DB):
+    row, video = incident(db, user, uid)
+    current_incident(row, data)
+    stamp = now()
+    if action == "escalate":
+        check(not row["urgent"], "Already urgent", 409)
+        row.update(urgent=True, escalated_at=stamp, escalated_by=user.uid)
+        if video and video["status"] not in {"REMOVED", "REJECTED", "QUARANTINED"}:
+            db.put("videos", {**video, "status":"QUARANTINED", "reason":"Safety review required"})
+            db.audit(user.uid, "safety.hold", video["id"])
+        db.audit(user.uid, "report.escalate", uid)
+    else:
+        check(not row.get("acknowledged_by"), "Already acknowledged", 409)
+    if not row.get("acknowledged_by"):
+        row.update(acknowledged_by=user.uid, acknowledged_at=stamp)
+        db.audit(user.uid, "report.acknowledge", uid)
+    return db.put("reports", {**row, "revision":data.revision + 1})
 
 
 @router.post("/admin/videos/{uid}/schedule")

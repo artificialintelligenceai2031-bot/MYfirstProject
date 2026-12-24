@@ -45,3 +45,34 @@ export function catalogPayload(collection:string, values:FormData) {
   if(collection!=='country_settings') return base
   return {...base,guest_enabled:values.has('guest_enabled'),creator_enabled:values.has('creator_enabled')}
 }
+
+export interface Incident {
+  id:string
+  video_id:string
+  video_status:string
+  status:string
+  urgent:boolean
+  reason:string
+  revision:number
+  independent:boolean
+  created_at?:string
+  acknowledged_at?:string
+  acknowledged_by?:string
+  escalated_at?:string
+  escalated_by?:string
+  resolved_at?:string
+  outcome?:string
+}
+
+export function incidentActions(row:Incident, uid:string) {
+  const open = row.independent && row.status==='OPEN'
+  const second = row.urgent && uid===(row.escalated_by || row.acknowledged_by)
+  const exposed = row.urgent && ['APPROVED','SCHEDULED','PUBLISHED'].includes(row.video_status)
+  return {
+    acknowledge:open && !row.acknowledged_by,
+    escalate:open && !row.urgent,
+    resolve:open && !!row.acknowledged_by && !second && !exposed,
+    second,exposed,
+    outcome:['DELETED','REMOVED'].includes(row.video_status)?'REMOVED':'CLEARED',
+  }
+}

@@ -174,6 +174,10 @@ def test_playback_visibility_uses_individual_catalog_records(client, monkeypatch
     assert client.get(video["video_url"]).status_code == 404
 
 
+def resolution(revision=1, outcome="CLEARED"):
+    return {"confirmed": True, "outcome": outcome, "revision": revision}
+
+
 def test_configuration_and_alerts(client):
     sign_in("admin","admin")
     assert client.put("admin/settings",json={"interface_language":"fr"}).status_code == 422
@@ -191,7 +195,12 @@ def test_configuration_and_alerts(client):
     assert set(alert)=={"id"}
     assert client.post("admin/videos/whale/retry",json={}).json()["status"] == "HUMAN_REVIEW"
     assert client.post("admin/videos/whale/approve",json={}).status_code == 409
-    assert client.post(f"admin/reports/{alert['id']}/resolve",json={}).status_code == 200
+    path = f"admin/reports/{alert['id']}"
+    assert client.post(path+"/acknowledge",json={"revision":0}).status_code == 200
+    assert client.post(path+"/resolve",json=resolution()).status_code == 403
+    sign_in("second","moderator")
+    assert client.post(path+"/resolve",json=resolution()).status_code == 200
+    sign_in("admin","admin")
     assert client.post("admin/videos/whale/approve",json={}).status_code == 200
     assert client.post("admin/videos/whale/publish",json={}).status_code == 200
     assert client.get("admin/audit_logs").json()["total"] >= 6
@@ -202,9 +211,12 @@ def test_retained_report_after_video_deletion(client):
         incident = db.put("reports", {"video_id": "deleted", "urgent": True, "status": "OPEN"})
     route = f"admin/reports/{incident['id']}/resolve"
     sign_in("review", "moderator")
-    assert client.post(route, json={}).status_code == 403
+    body = resolution(outcome="REMOVED")
+    assert client.post(route, json=body).status_code == 403
     sign_in("lead", "admin")
-    assert client.post(route, json={}).json()["status"] == "RESOLVED"
+    assert client.post(route.replace("resolve","acknowledge"), json={"revision":0}).status_code == 200
+    sign_in("backup", "admin")
+    assert client.post(route, json=body).json()["status"] == "RESOLVED"
 
 
 def test_ambiguous_media_profiles(client):
@@ -364,6 +376,9 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     authorize_family(client)
     pid = client.post("profiles", json={"nickname":"Pibu","age_group":"6-8","avatar":"bee"}).json()["id"]
     profile_headers = {"X-Profile-Id": pid}
+    assert client.put("parent/settings", json={"profile_id":pid,"daily_minutes":0}).status_code == 200
+    check_media(client, links, 403, profile_headers)
+    assert client.put("parent/settings", json={"profile_id":pid,"daily_minutes":30,"bedtime":"07:00"}).status_code == 200
     check_media(client, links, 206, profile_headers)
     assert client.put("parent/settings", json={"profile_id": pid, "blocked_creators": ["author"]}).status_code == 200
     check_media(client, links, 404, profile_headers)
@@ -381,8 +396,10 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     resolve = f"admin/reports/{incident['id']}/resolve"
     for role in ("moderator", "admin"):
         sign_in("author", role)
-        assert client.post(resolve, json={}).status_code == 403
+        assert client.post(resolve, json=resolution()).status_code == 403
+        assert client.post(resolve.replace("resolve","acknowledge"),json={"revision":0}).status_code == 403
     sign_in("review", "admin")
+    assert client.post(resolve.replace("resolve","acknowledge"),json={"revision":0}).status_code == 200
     assert client.get("admin/reports?status=OPEN").json()["total"] == 1
     # A fresh scan must not restore the creator's private preview during a hold.
     assert rescan()["status"] == "HUMAN_REVIEW"
@@ -393,8 +410,10 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     sign_in("review", "admin")
     assert client.post("admin/"+url+"/remove", json={}).status_code == 200
     sign_in("independent", "moderator")
-    assert client.post(resolve, json={}).json()["status"] == "RESOLVED"
-    assert client.post(resolve, json={}).json()["status"] == "RESOLVED"
+    assert client.post(resolve,json=resolution()).status_code == 409
+    body = resolution(outcome="REMOVED")
+    assert client.post(resolve, json=body).json()["status"] == "RESOLVED"
+    assert client.post(resolve, json=body).json()["status"] == "RESOLVED"
     with unit() as db:
         events = [e for e in db.rows("audit_logs", action="report.resolve") if e["target"] == incident["id"]]
         assert [e["actor"] for e in events] == ["independent"]
@@ -713,7 +732,9 @@ def test_shared_screen_time(client, erase):
     def sync(source, elapsed, date=day):
         return client.post(path, json={"day": date, "source": source * 32, "elapsed_ms": elapsed})
 
-    assert sync("a", 1300).json() == {"profile": profile, "day": day, "own_ms": 1300, "other_ms": 0}
+    initial = sync("a", 1300).json()
+    assert isinstance(initial.pop("break_required"), bool)
+    assert initial == {"profile": profile, "day": day, "own_ms": 1300, "other_ms": 0}
     assert sync("b", 900).json()["other_ms"] == 1300
     assert sync("a", 1300).json()["other_ms"] == 900
     restored = sync("a", 400).json()
@@ -968,3 +989,105 @@ def test_creator_market_closure_and_reapproval(client):
     assert client.post("admin/videos/lesson/publish",json={}).status_code == 200
     assert client.get("videos/lesson").status_code == 200
     assert client.post("automation/publish-due",json={}).json()["published"] == []
+
+
+def test_server_enforces_rest_and_shared_limit_on_media(client, monkeypatch):
+    import family
+    from zoneinfo import ZoneInfo
+    sign_in("parent")
+    authorize_family(client)
+    pid = client.post("profiles",json={"nickname":"Pia","age_group":"6-8","avatar":"bee"}).json()["id"]
+    headers = {"X-Profile-Id":pid}
+    moon = client.get("videos/moon",headers=headers).json()
+    links = [moon[k] for k in ("video_url","thumbnail_url","subtitle_url")]
+    path = f"profiles/{pid}/screen-time"
+    def rules(**values):
+        assert client.put("parent/settings",json={"profile_id":pid,**values}).status_code == 200
+    def sync(source,ms):
+        return client.post(path,json={"source":source*32,"day":"2026-01-02","elapsed_ms":ms}).json()
+    rules(timezone="Asia/Kolkata",daily_minutes=1)
+    clock = datetime(2026,1,2,1,29,tzinfo=timezone.utc)
+    monkeypatch.setattr(family,"local_clock",lambda p:clock.astimezone(ZoneInfo(p["settings"]["timezone"])))
+    assert sync("a",0)["break_required"]
+    check_media(client,links,403,headers)
+    clock += timedelta(minutes=1)
+    assert not sync("a",30000)["break_required"]
+    check_media(client,links,206,headers)
+    assert not sync("b",29999)["break_required"]
+    assert sync("b",30000)["break_required"]
+    check_media(client,links,403,headers)
+    assert client.post("videos/moon/report",headers=headers,json={"reason":"Check lesson"}).status_code == 200
+    rules(daily_minutes=2,bedtime="07:00",wake_time="08:00")
+    assert sync("b",0)["break_required"]
+    clock += timedelta(hours=1)
+    check_media(client,links,206,headers)
+    rules(daily_minutes=1,bedtime="08:00",wake_time="08:00")
+    check_media(client,links,403,headers)
+    clock += timedelta(days=1)
+    check_media(client,links,206,headers)
+    rules(bedtime="20:00",wake_time="07:00")
+    clock += timedelta(hours=12)
+    check_media(client,links,403,headers)
+    assert client.get("profiles/"+pid).status_code == 200
+
+
+def test_escalation_is_immediate_and_stale_decisions_cannot_restore(client):
+    link = client.get("videos/moon").json()["video_url"]
+    assert client.post("videos/moon/report",json={"reason":"Check facts"}).status_code == 200
+    sign_in("one","moderator")
+    report = client.get("admin/reports").json()["items"][0]
+    path = "admin/reports/"+report["id"]
+    assert report["revision"] == 0 and report["video_status"] == "PUBLISHED"
+    assert client.post(path+"/resolve",json=resolution(0)).status_code == 409
+    assert client.post(path+"/acknowledge",json={"revision":True}).status_code == 422
+    assert client.post(path+"/acknowledge",json={"revision":0}).status_code == 200
+    assert client.post(path+"/escalate",json={"revision":0}).status_code == 409
+    sign_in("escalator","moderator")
+    assert client.post(path+"/escalate",json={"revision":1}).json()["urgent"]
+    assert client.post(path+"/resolve",json=resolution(2)).status_code == 403
+    app.dependency_overrides.clear()
+    assert client.get(link,headers={"Range":"bytes=0-5"}).status_code == 404
+    assert client.get("videos/moon").status_code == 404
+    assert client.post(path+"/acknowledge",json={"revision":2}).status_code == 403
+    sign_in("one","admin")
+    assert client.get("automation/alerts?kind=safety").json()["items"] == [{"id":report["id"]}]
+    assert client.post(path+"/resolve",json=resolution(1)).status_code == 409
+    assert client.post(path+"/resolve",json={**resolution(2),"confirmed":False}).status_code == 422
+    assert client.post(path+"/resolve",json=resolution(2,"REMOVED")).status_code == 409
+    closed = client.post(path+"/resolve",json=resolution(2)).json()
+    assert closed["resolved_by"] == "one" and closed["escalated_by"] == "escalator"
+    assert closed["revision"] == 3 and closed["resolved_at"] >= closed["escalated_at"]
+    assert client.post(path+"/escalate",json={"revision":3}).status_code == 409
+    assert client.get("automation/alerts?kind=safety").json()["total"] == 0
+    assert client.get("videos/moon").status_code == 404
+    assert client.post("admin/videos/moon/publish",json={}).status_code == 409
+    with unit() as db:
+        assert {e["action"] for e in db.rows("audit_logs",target=report["id"])} == {
+            "report.acknowledge","report.escalate","report.resolve"}
+
+
+def test_urgent_order_and_replay_after_recovery(client):
+    reason = {"reason":"Review needed","urgent":True}
+    headers = {"Idempotency-Key":"incident-test"}
+    path = "videos/moon/report"
+    for _ in range(2):
+        assert client.post(path,json=reason,headers=headers).status_code == 200
+    assert client.post("videos/whale/report",json=reason).status_code == 200
+    assert client.post("videos/bee/report",json={"reason":"Routine"}).status_code == 200
+    sign_in("first","moderator")
+    queue = "admin/reports?status=OPEN&limit=1"
+    rows = client.get(queue).json()
+    assert rows["total"] == 3 and rows["items"][0]["video_id"] == "moon"
+    case = "admin/reports/"+rows["items"][0]["id"]
+    assert client.post(case+"/acknowledge",json={"revision":0}).status_code == 200
+    assert client.get(queue).json()["items"][0]["video_id"] == "whale"
+    sign_in("second","admin")
+    assert client.post(case+"/resolve",json=resolution()).status_code == 200
+    for step in ("retry","approve","publish"):
+        assert client.post("admin/videos/moon/"+step,json={}).status_code == 200
+    app.dependency_overrides.clear()
+    assert client.post(path,json=reason,headers=headers).status_code == 200
+    assert client.post(path,json={**reason,"urgent":False},headers=headers).status_code == 409
+    assert client.get("videos/moon").status_code == 200
+    with unit() as db:
+        assert len(db.rows("audit_logs",target="moon",action="safety.hold")) == 1

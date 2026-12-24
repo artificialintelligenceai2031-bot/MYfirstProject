@@ -32,6 +32,8 @@ A continuously visible viewer polls every 15 seconds. Record the actual delay be
 
 For the shared timer, select one synthetic profile on Android and web and set a one-minute limit. Play for 35 seconds on Android and wait for a successful sync. Confirm the web player reaches a break after the remaining allowance. Reverse the order, repeat with simultaneous playback, drop a response, cross midnight in the profile time zone and verify a sibling keeps a separate allowance. Verify deletion removes the server record and local source key.
 
+The server checks each child-profile media request against the current time in the profile zone and the reported daily total. Bedtime starts at the configured minute and ends at wake time. An equal start and end disable the rest window. Zero daily minutes blocks playback. Confirm that cached MP4 ranges, thumbnails, captions and HLS requests fail during a break and that reporting and parent controls still work. Recheck with a deliberately inaccurate device clock. A shared total can lag playback. Guest requests have separate controls and carry no child identity.
+
 The clients add the last reported time from other devices to their local count. Each active device contributes its own viewing time. Concurrent sessions may exceed the limit between checks. Leaving an Android child session, hiding a browser tab or opening web parent controls triggers a final report when time has advanced. Test by leaving after five seconds and checking from another device before the next periodic report. Repeat with a failed upload and confirm the next successful check on the original device recovers the same total. Forced termination or a network outage can still leave the last interval unreported until that device reconnects on the same day. These counters depend on participating clients and accurate clocks. Validate consent for this processing, update the notice version and obtain renewed authorization where required before any live rollout.
 
 ## Review a submission
@@ -53,6 +55,12 @@ A technical scan, automation job or status value alone cannot satisfy review. Re
 ## Respond to reports
 
 Assign the incident to a reviewer who did not create the video. An urgent report blocks the creator’s preview even after a successful rescan. Independent reviewers can still inspect the material until removal. If account deletion has already erased the video record, an administrator must handle the retained report. Closing an incident does not republish the video.
+
+In Admin Studio, open **Reports**. Refresh the queue at handoff. The oldest unacknowledged urgent reports come first. Use the case ID in the restricted register. Keep personal details and evidence out of public trackers.
+
+1. Acknowledge receipt. To raise a routine case to urgent, choose **Escalate and hold**. This also records receipt if needed. The hold and escalation take effect together. Immediately contact the designated safety lead separately. No external message is sent by these controls.
+2. Record the investigation in the restricted register. An urgent case requires a different closer from the person who escalated it, or from the person who acknowledged it if it arrived urgent. The lesson creator cannot perform these decisions. Removed content must remain removed.
+3. Confirm the outcome against the current lesson status. If the case changed, refresh and read it again. Confirm required external follow-up before closing. Verify that every urgent case on the lesson has been resolved before attempting new human approval. Inspect the audit entries and confirm the lesson has not returned automatically.
 
 In staging, start a short lesson on a second device, let the player buffer it fully, then file an urgent report on the first device. Check that playback stops, the last frame disappears and retry cannot recover the held lesson. Repeat with a child profile and verify the same behavior for MP4 and HLS. Record the time to stop and check the player can still move to a different approved lesson.
 
