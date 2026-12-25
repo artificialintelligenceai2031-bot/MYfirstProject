@@ -10,6 +10,8 @@ Android-first animated learning platform in development. Start with [the project
 
 Follow the [country access and recovery guide](documentation/markets.md). Cloud viewing starts closed. Guest, family and creator access have separate approvals. Existing creators and their previously approved lessons need fresh review when migrating. Keep the local preview private.
 
+Deploy both studios with the API. Older pending approvals and schedules need [fresh review](backend/MEDIA.md#review-versions-and-interrupted-processing) before release. Include [private video and caption files](database/README.md#include-private-media-in-an-offline-drill) in offline restore drills.
+
 ## Playback limits and incident response
 
 Deploy the matching API, viewers and Admin Studio. Child media requests enforce synchronized time limits. Urgent reports require two reviewers to close. Follow the [safeguarding checks](documentation/safeguarding.md#respond-to-reports) before enabling public access.

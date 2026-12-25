@@ -5,10 +5,11 @@ export function isAdmin(roles:string[]) {
   return roles.includes('admin') || roles.includes('super_admin')
 }
 
-export function videoActions(status:string, admin:boolean, independent:boolean) {
+export function videoActions(status:string, admin:boolean, independent:boolean, stalled=false) {
   return {
     approve: status === 'HUMAN_REVIEW' && independent,
-    retry: status === 'AI_REVIEW' || status === 'QUARANTINED',
+    retry: status === 'AI_REVIEW' || status === 'QUARANTINED' ||
+      (status === 'PROCESSING' && admin && independent && stalled),
     publish: status === 'APPROVED' && admin,
     quarantine: !['QUARANTINED','DRAFT','REMOVED','REJECTED'].includes(status),
     reject: ['HUMAN_REVIEW','AI_REVIEW','QUARANTINED','APPROVED'].includes(status),

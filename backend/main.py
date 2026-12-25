@@ -135,6 +135,8 @@ def video(uid: str, request: Request, user: User, db: DB):
 def asset(uid: str, filename: str, request: Request, user: User, db: DB):
     row = db.get("videos", uid, True)
     check(row["status"] != "REMOVED", "Video unavailable", 404)
+    reviews = request.query_params.getlist("review_id")
+    check(not reviews or reviews == [row.get("review_id")], "Preview changed. Refresh the lesson.", 404)
     owner = bool(user.uid) and user.uid == row["creator_id"]
     if "X-Profile-Id" in request.headers:
         profile = active_profile(db, request, user)

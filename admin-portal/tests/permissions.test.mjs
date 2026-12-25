@@ -91,3 +91,8 @@ test('incident actions require independence, acknowledgment and a second urgent 
   for(const status of ['DELETED','REMOVED'])
     assert.equal(incidentActions({...urgent,video_status:status},'second').outcome,'REMOVED')
 })
+
+test('only an independent admin can recover stalled processing', () => {
+  for (const admin of [true,false]) for (const independent of [true,false]) for (const stalled of [true,false])
+    assert.equal(videoActions('PROCESSING',admin,independent,stalled).retry,admin && independent && stalled)
+})

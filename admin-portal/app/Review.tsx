@@ -20,7 +20,7 @@ export function Videos({queue=false,scheduled=false}: {queue?:boolean,scheduled?
     {!data ? <Loading error={error}/> :
       <>
         {!data.items.length && <Empty>No videos in this view.</Empty>}
-        {data.items.map(video => <Review key={video.id+'-'+video.status} video={video}/>)}
+        {data.items.map(video => <Review key={video.id+'-'+video.status+'-'+video.review_id} video={video}/>)}
         <Pagination offset={offset} total={data.total} limit={limit} change={setOffset}/>
       </>}
   </>
@@ -30,7 +30,7 @@ function Review({video:v}: {video:Video}) {
   const [expanded,toggle] = useState(false)
   const {account,token,busy,run} = useStudio()
   const path = '/admin/videos/'+v.id+'/'
-  const actions = videoActions(v.status,isAdmin(account.roles),account.uid !== v.creator_id)
+  const actions = videoActions(v.status,isAdmin(account.roles),account.uid !== v.creator_id,v.stalled)
   function act(action:string,body:object = {}) {
     return run(async () => { await request(token,path+action,'POST',body) },'Video status updated.')
   }
@@ -47,6 +47,8 @@ function Review({video:v}: {video:Video}) {
       <div><h3>{v.title}</h3><p className="mt-2">{v.creator_name} · {ageLabel(v.age_group)} · {v.category} · {v.language}</p></div>
       <Status value={v.status}/>
     </div>
+    {v.status === 'HUMAN_REVIEW' && !v.review_id && <Alert>Quarantine this lesson and retry safety checks to start a fresh review.</Alert>}
+    {v.status === 'PROCESSING' && <Alert info>{v.stalled ? 'Checks have run for 30 minutes. An independent administrator can restart them.' : 'Safety checks in progress. Refresh to check again.'}</Alert>}
     {v.approval_paused && <Alert>Release paused. Verify the creator, then quarantine this lesson and retry review before publishing.</Alert>}
     {v.scheduled_at && <p>Scheduled for {new Date(v.scheduled_at).toLocaleString('en')}</p>}
     {v.reason && <Alert>{v.reason}</Alert>}
@@ -68,25 +70,25 @@ function Review({video:v}: {video:Video}) {
           </section>}
         </div>
       </div>
-      {actions.approve && v.video_url && <form className="space-y-2" onSubmit={e => {e.preventDefault();act('approve')}}>
+      {actions.approve && v.review_id && v.video_url && <form className="space-y-2" onSubmit={e => {e.preventDefault();act('approve',{review_id:v.review_id})}}>
         <h3>Independent human review</h3>
         <label className="check"><input type="checkbox" required/>I watched the full video and checked its sound, text, captions and thumbnail for safety.</label>
         <label className="check"><input type="checkbox" required/>The evidence supports original AI animation, permission to use all assets and no real people.</label>
         <label className="check"><input type="checkbox" required/>Facts, quiz answers and age classification are accurate and appropriate.</label>
         <button disabled={busy}><ShieldCheck size={18}/>Approve video</button>
       </form>}
-      {actions.retry && <button disabled={busy} onClick={() => act('retry')}>Retry safety checks</button>}
-      {actions.publish && !v.approval_paused && <div className="space-y-5">
+      {actions.retry && <button disabled={busy} onClick={() => { if (!v.stalled || confirm('Restart safety checks and discard any late result?')) act('retry') }}>Retry safety checks</button>}
+      {actions.publish && v.review_id && !v.approval_paused && <div className="space-y-5">
         <h3>Publishing</h3>
         <form className="actions items-end" onSubmit={e => {
           e.preventDefault()
           const time = String(new FormData(e.currentTarget).get('time'))
-          run(async () => { await request(token,path+'schedule','POST',{scheduled_at:scheduleISO(time)}) },'Publication scheduled.')
+          run(async () => { await request(token,path+'schedule','POST',{review_id:v.review_id,scheduled_at:scheduleISO(time)}) },'Publication scheduled.')
         }}>
           <label>Publish date and time (local)<input required name="time" type="datetime-local"/></label>
           <button className="secondary" disabled={busy}><CalendarClock size={18}/>Schedule</button>
         </form>
-        <button disabled={busy} onClick={() => { if(confirm('Publish this video to eligible viewers now?')) act('publish') }}>Publish now</button>
+        <button disabled={busy} onClick={() => { if(confirm('Publish this video to eligible viewers now?')) act('publish',{review_id:v.review_id}) }}>Publish now</button>
       </div>}
       {(actions.reject || actions.quarantine || actions.remove) && <details>
         <summary>Restrict visibility</summary>
@@ -110,6 +112,6 @@ export function LinkedVideo({id}:{id:string}) {
   const {data,error} = useData<Video>(open?'/admin/videos/'+encodeURIComponent(id):null)
   return <div className="space-y-3">
     <button className="link" onClick={() => setOpen(!open)}>{open?'Close linked video':'Inspect linked video'}</button>
-    {open && (data ? <Review video={data} key={data.status}/> : <Loading error={error}/>)}
+    {open && (data ? <Review video={data} key={data.status+'-'+data.review_id}/> : <Loading error={error}/>)}
   </div>
 }

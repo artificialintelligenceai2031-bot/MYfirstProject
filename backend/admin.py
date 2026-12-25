@@ -6,9 +6,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Depends, Request
 
 from access import DB, Paging, User, approved_creator, creator_market, intended_id, settings
-from catalog import allowed_catalog, source_allowed, studio_video, urgent_hold, urls
+from catalog import allowed_catalog, approved_review, current_review, source_allowed, studio_video, urgent_hold, urls
 from creator import schedule
-from models import Catalog, Config, Decision, GuardianReview, IncidentResolution, IncidentUpdate, Job, JobStatus, Schedule
+from models import VideoDecision, Catalog, Config, Decision, GuardianReview, IncidentResolution, IncidentUpdate, Job, JobStatus, Schedule
 from storage import check, key, now
 
 
@@ -218,8 +218,7 @@ def schedule_video(uid: str, data: Schedule, request: Request, user: User, db: D
 
 def publish(db, user, row):
     check(not settings(db)["stop_publishing"], "Publishing is paused", 409)
-    check(row.get("approved_by") and row.get("approved_by") != row["creator_id"],
-          "Independent human approval required", 409)
+    check(approved_review(row), "Independent review of this version required", 409)
     allowed = allowed_catalog(db)
     check(row["category"] in allowed["categories"] and row["language"] in allowed["languages"],
           "Category or language inactive", 409)
@@ -235,31 +234,34 @@ def moderate(uid, request, user, db, action, data):
     if action == "publish":
         check(user.admin)
         check(status == "APPROVED", "Approval required", 409)
+        current_review(row, data.review_id)
+        check(not urgent_hold(db, uid), "Safety review required", 409)
         check(source_allowed(db, row), "Current creator and lesson approval required", 409)
         return urls(request, publish(db, user, row), private=True)
     if action == "approve":
         check(user.uid != row["creator_id"], "Independent human review required")
         check(status == "HUMAN_REVIEW" and (row.get("asset_key") or row.get("bundled")),
               "Complete automated review first", 409)
+        current_review(row, data.review_id)
         if not row.get("bundled") and not row.get("automation_source"):
             creator = db.get("creators", row["creator_id"])
             check(approved_creator(db, creator), "Creator approval required", 409)
             row["creator_epoch"] = creator["creator_epoch"]
         check(not urgent_hold(db, uid),
               "Resolve open safety incidents before approval", 409)
-        row.update(approved_by=user.uid, approved_at=now())
+        row.update(approved_by=user.uid, approved_at=now(), approved_review_id=data.review_id)
     if action == "remove":
         check(user.admin)
     states = {"approve":"APPROVED", "reject":"REJECTED", "quarantine":"QUARANTINED", "remove":"REMOVED"}
     row.update(status=states[action], reason=reason(action, data))
-    db.put("moderation_logs", {"actor":user.uid,"video_id":uid,"status":row["status"],
+    db.put("moderation_logs", {"actor":user.uid,"video_id":uid,"status":row["status"], "review_id":row.get("review_id"),
                                "reason":row["reason"],"created_at":now()})
     db.audit(user.uid, "video."+action, uid)
     return urls(request, db.put("videos", row), private=True)
 
 
 @router.post("/admin/videos/{uid}/approve")
-def approve(uid: str, request: Request, user: User, db: DB, data: DecisionBody = Decision()):
+def approve(uid: str, request: Request, user: User, db: DB, data: VideoDecision = VideoDecision()):
     return moderate(uid, request, user, db, "approve", data)
 
 
@@ -270,7 +272,7 @@ def reject(uid: str, request: Request, user: User, db: DB, data: Decision):
 
 @router.post("/admin/videos/{uid}/{action}")
 def change(uid: str, action: Literal["publish","quarantine","remove"], request: Request, user: User, db: DB,
-           data: DecisionBody = Decision()):
+           data: VideoDecision = VideoDecision()):
     return moderate(uid, request, user, db, action, data)
 
 
@@ -333,7 +335,8 @@ def publish_due(user: User, db: DB):
     for row in sorted(due, key=lambda v: v["scheduled_at"]):
         if len(published) >= 100:
             break
-        if not source_allowed(db, row, sources):
+        if (not approved_review(row) or row.get("scheduled_review_id") != row["review_id"]
+                or not source_allowed(db, row, sources) or urgent_hold(db, row["id"])):
             continue
         publish(db, user, row)
         published.append(row["id"])

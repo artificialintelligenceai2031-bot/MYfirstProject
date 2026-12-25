@@ -36,11 +36,13 @@ test.beforeAll(async()=>{
         if(id===entry) return `
           import {createRoot} from 'react-dom/client'
           import {Studio,useStudio,privateFetch,Media} from '../../studio-ui/index.tsx'
+          import {Videos} from '../../admin-portal/app/Review.tsx'
           import {Reports} from '../../admin-portal/app/Records.tsx'
           function Form(){
             const {account,token}=useStudio()
             return <><input aria-label="Draft"/><p>{account.roles.join(',')}</p>
               {location.search==='?review' && <Reports/>}
+              {location.hash==='#queue' && <Videos queue/>}
               {location.hash==='#media' && <Media video={{video_url:'/api/v1/preview'}}/>}
               <button onClick={()=>privateFetch(token,'/api/v1/chunk',{method:'PUT'}).catch(()=>{})}>Upload</button></>
           }
@@ -52,14 +54,14 @@ test.beforeAll(async()=>{
   script=(Array.isArray(result)?result[0]:result).output[0].code
 })
 
-async function open(page:Page,mode='admin',media=false){
+async function open(page:Page,mode='admin',media:boolean|'queue'=false){
   await page.clock.install()
   await page.route('**/studio?*',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}))
   await page.route('**/api/v1/me',route=>{
     const valid=route.request().headers().authorization==='Bearer fresh'
     return route.fulfill({status:valid?200:401,json:{uid:'tester',roles:[mode==='review'?'moderator':mode],adult_verified:true}})
   })
-  await page.goto('/studio?'+mode+(media?'#media':''))
+  await page.goto('/studio?'+mode+(media==='queue'?'#queue':media?'#media':''))
   await page.addScriptTag({content:script})
   await page.getByLabel('Draft').fill('Private notes')
 }
@@ -171,4 +173,29 @@ test('case escalation hands off to a different reviewer and closure confirms the
   await page.getByRole('button',{name:'Clear report and close'}).click()
   await expect(page.getByText('No records in this view.')).toBeVisible()
   expect(actions).toEqual([['escalate',{revision:0}],['resolve',{revision:1,outcome:'CLEARED',confirmed:true}]])
+})
+
+test('rescan clears the checklist and submits only the new review ID',async({page})=>{
+  let review='first'
+  await page.route('**/api/v1/admin/videos?*',route=>route.fulfill({json:{total:1,items:[{
+    id:'moon',title:'Moon '+review,status:'HUMAN_REVIEW',creator_id:'author',age_group:'all',
+    review_id:review,video_url:'/api/v1/preview?review_id='+review
+  }]}}))
+  await page.route('**/api/v1/preview?*',route=>route.fulfill({path:resolve('../content/moon.mp4')}))
+  await page.route('**/api/v1/admin/videos/moon/approve',route=>route.fulfill({json:{}}))
+  await open(page,'admin','queue')
+  const expand=page.getByRole('button',{name:'Review video'})
+  const checks=page.getByRole('checkbox')
+  await expand.click()
+  await checks.first().check()
+  review='second'
+  await page.getByRole('button',{name:'Refresh'}).click()
+  await expect(page.getByText('Moon second')).toBeVisible()
+  await expand.click()
+  await expect(checks.first()).not.toBeChecked()
+  await expect(page.locator('video')).toBeVisible()
+  for(const box of await checks.all()) await box.check()
+  const sent=page.waitForRequest('**/api/v1/admin/videos/moon/approve')
+  await page.getByRole('button',{name:'Approve video'}).click()
+  expect((await sent).postDataJSON()).toEqual({review_id:'second'})
 })

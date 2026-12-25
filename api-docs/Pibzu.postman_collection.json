@@ -41,6 +41,11 @@
       "type": "string"
     },
     {
+      "key": "reviewId",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "profileId",
       "value": "",
       "type": "string"
@@ -1147,7 +1152,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"scheduled_at\": \"{{scheduledAt}}\"\n}",
+              "raw": "{\n  \"review_id\": \"{{reviewId}}\",\n  \"scheduled_at\": \"{{scheduledAt}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3074,7 +3079,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"scheduled_at\": \"{{scheduledAt}}\"\n}",
+              "raw": "{\n  \"review_id\": \"{{reviewId}}\",\n  \"scheduled_at\": \"{{scheduledAt}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3137,7 +3142,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reason\": \"Review test decision\"\n}",
+              "raw": "{\n  \"review_id\": \"{{reviewId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3263,7 +3268,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reason\": \"Review test decision\"\n}",
+              "raw": "{\n  \"review_id\": \"{{reviewId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

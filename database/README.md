@@ -56,3 +56,14 @@ python backend/check_restore.py /restricted/latest.sqlite /restricted/restored.s
 ```
 
 The command opens both inputs read-only and returns zero for nonempty matching records with the expected columns and passing SQLite integrity checks. It compares stored JSON text exactly, so even reformatting can block a match. Exit code 1 blocks the drill. Investigate missing or extra records, replay any later changes from trusted sources in isolation, and repeat. With no current reference, freshness remains unknown. A match alone cannot authorize reopening access or verify Firestore, identities, media, or remote erasure.
+
+### Include private media in an offline drill
+
+Keep writers stopped. Supply two independent local copies of the media root from the same checkpoints as the two databases. Include pending chunks, originals and processed outputs. Keep both trees private, free of links and outside one another.
+
+```sh
+python backend/check_restore.py /restricted/latest.sqlite /restricted/restored.sqlite \
+  --reference-media /restricted/latest-media --restored-media /restricted/restored-media
+```
+
+The paired options compare the file lists and bytes, then check upload lengths, recorded chunk offsets, original sources and active rendered files. The checker reads playlist references from disk and verifies the expected local variants and numbered segments. It never follows remote playlist URLs. A missing caption or segment blocks the drill even if absent in both copies. The checker prints no filenames or record contents. It does not decode media, inspect bundled app assets or establish whether the reference itself is current. Test actual playback and access controls separately before reopening.

@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 import media
 from access import DB, Paging, User, base_url, creator_market, intended_id, settings
-from catalog import allowed_catalog, source_allowed, studio_video, urls
+from catalog import allowed_catalog, approved_review, current_review, source_allowed, stalled, studio_video, urgent_hold, urls
 from models import Creator, Metadata, Report, Schedule, Upload
 from storage import check, key, now, unit
 
@@ -168,11 +168,13 @@ def appeal(uid: str, request: Request, data: Report, user: User, db: DB):
 def schedule(db, user, row, data):
     check(not settings(db)["stop_publishing"], "Publishing is paused", 409)
     check(row["status"] == "APPROVED", "Human approval required", 409)
+    current_review(row, data.review_id)
+    check(approved_review(row) and not urgent_hold(db, row["id"]), "New review required", 409)
     check(source_allowed(db, row), "Creator or lesson review required", 409)
     when = data.scheduled_at.astimezone(timezone.utc).isoformat()
     check(when > now(), "Choose a future time", 422)
     db.audit(user.uid, "video.schedule", row["id"])
-    return db.put("videos", {**row, "status": "SCHEDULED", "scheduled_at": when})
+    return db.put("videos", {**row, "status": "SCHEDULED", "scheduled_at": when, "scheduled_review_id": data.review_id})
 
 
 @router.post("/creator/videos/{uid}/schedule")
@@ -186,12 +188,21 @@ def process(uid, user, request, retry=False):
             check(user.reviewer)
             user.check_active(db)
             row = db.get("videos", uid, True)
-            check(row["status"] in {"AI_REVIEW", "QUARANTINED"}, "Nothing to retry", 409)
-            if row.get("bundled"):
-                return urls(request, db.put("videos", {**row, "status": "HUMAN_REVIEW"}), private=True)
+            if row["status"] == "PROCESSING":
+                check(user.admin and user.uid != row["creator_id"], "Independent administrator required")
+                check(stalled(row), "Processing is still active", 409)
+                db.audit(user.uid, "video.recover", uid)
+            else:
+                check(row["status"] in {"AI_REVIEW", "QUARANTINED"}, "Nothing to retry", 409)
         else:
             row = own(db, user, uid)
             check(row["status"] == "DRAFT", "Only drafts can be submitted", 409)
+        for field in ("approved_by", "approved_at", "approved_review_id", "scheduled_at", "scheduled_review_id",
+                      "published_at", "review_id", "creator_epoch"):
+            row.pop(field, None)
+        if row.get("bundled"):
+            db.audit(user.uid, "video.HUMAN_REVIEW", uid)
+            return urls(request, db.put("videos", {**row, "status":"HUMAN_REVIEW", "review_id":key()}), private=True)
         cfg = settings(db)
         row = db.put("videos", {**row, "status": "PROCESSING", "process_id": key(),
                                "started_at": now(), "asset_key": None})
@@ -208,11 +219,14 @@ def process(uid, user, request, retry=False):
                 db.put("videos", {**current, "status": "REJECTED", "reason": "Media validation failed. Check your files."})
         raise
     with unit() as db:
-        current = db.get("videos", uid, True)
-        check(current["status"] == "PROCESSING" and current.get("process_id") == row["process_id"],
-              "Processing superseded", 409)
-        db.audit(user.uid, "video." + result["status"], uid)
-        return urls(request, db.put("videos", {**current, **result}), private=True)
+        current = db.get("videos", uid)
+        if current and current["status"] == "PROCESSING" and current.get("process_id") == row["process_id"]:
+            db.audit(user.uid, "video." + result["status"], uid)
+            return urls(request, db.put("videos", {**current, **result, "review_id":key()}), private=True)
+    # A stopped or replaced worker owns only its newly generated private revision.
+    if result.get("asset_key"):
+        media.discard_revision(uid, result["asset_key"])
+    raise HTTPException(409, "Processing superseded")
 
 
 @router.post("/videos/{uid}/submit")

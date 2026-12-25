@@ -19,6 +19,9 @@ def pending(tmp_path, monkeypatch):
         db.put("videos", {"creator_id": "u", "status": "REMOVED"}, "v")
         db.put("videos", {"creator_id": "other", "status": "PUBLISHED"}, "w")
         db.put("video_assets", {"owner": "u"}, "a")
+        for owner in ("u","other"):
+            db.put("child_profiles", {"owner":owner}, "child-"+owner)
+            db.put("screen_time", {"totals":{"phone":60}}, "child-"+owner)
         db.put("request_keys", {"owner": "u"}, "k")
         db.put("reports", {"video_id": "v"}, "s")
         for i in range(204):
@@ -52,6 +55,7 @@ def test_dry_run_and_required_authority(pending):
     with storage.unit() as db:
         assert db.get("videos", "v")
         assert db.get("deletion_requests", "u")
+        assert db.get("screen_time", "child-u")
 
 
 def test_cleanup_and_isolation(pending):
@@ -64,6 +68,8 @@ def test_cleanup_and_isolation(pending):
         assert not db.get("videos", "v") and db.get("videos", "w")
         assert not db.get("deletion_requests", "u")
         assert not db.get("request_keys", "k")
+        for table in ("child_profiles","screen_time"):
+            assert not db.get(table, "child-u") and db.get(table, "child-other")
         assert len(db.rows("bookmarks")) == 1
         assert db.get("reports", "s")
         assert db.rows("audit_logs")[0]["action"] == "account.deleted"

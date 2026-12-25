@@ -108,6 +108,10 @@ class Decision(Model):
     reason: str = Field("", max_length=500)
 
 
+class VideoDecision(Decision):
+    review_id: Label | None = None
+
+
 class IncidentUpdate(Model):
     revision: int = Field(ge=0, strict=True)
 
@@ -182,6 +186,7 @@ class Catalog(Model):
 
 
 class Schedule(Model):
+    review_id: Label
     scheduled_at: AwareDatetime
 
 

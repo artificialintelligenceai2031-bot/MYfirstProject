@@ -63,6 +63,8 @@ def _erase_rows(uid, request, table, **filters):
             _guard(db, uid, request)
             rows = db.rows(table, **filters)[:200]
             for row in rows:
+                if table == "child_profiles":
+                    db.delete("screen_time", row["id"])
                 db.delete(table, row["id"])
         if len(rows) < 200:
             return

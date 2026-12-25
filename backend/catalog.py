@@ -1,6 +1,8 @@
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import Request
 
@@ -75,10 +77,37 @@ def source_allowed(db, video, cache=None):
     return bool(cache[uid] and video.get("creator_epoch") == cache[uid])
 
 
+def stalled(row):
+    if row.get("status") != "PROCESSING":
+        return False
+    try:
+        started = datetime.fromisoformat(row["started_at"])
+        return datetime.now(timezone.utc) - started >= timedelta(minutes=30)
+    except (KeyError, ValueError, TypeError):
+        return False
+
+
+def current_review(row, review_id):
+    check(review_id and review_id == row.get("review_id"),
+          "This review has changed. Refresh and inspect the current lesson.", 409)
+
+
+def approved_review(row):
+    return bool(row.get("review_id") and row["review_id"] == row.get("approved_review_id")
+                and row.get("approved_by") and row["approved_by"] != row["creator_id"]
+                and (row.get("asset_key") or row.get("bundled")))
+
+
 def studio_video(db, request, row, sources=None):
     result = urls(request, row, private=True)
     if row["status"] in {"APPROVED", "SCHEDULED", "PUBLISHED"}:
         result["approval_paused"] = not source_allowed(db, row, sources)
+    if row["status"] in {"APPROVED", "SCHEDULED"} and not approved_review(row):
+        result["approval_paused"] = True
+    if row["status"] == "SCHEDULED" and row.get("scheduled_review_id") != row.get("review_id"):
+        result["approval_paused"] = True
+    if row["status"] == "PROCESSING":
+        result["stalled"] = stalled(row)
     return result
 
 
@@ -127,4 +156,8 @@ def urls(request, row, private=False, saved=False):
                       hls_url=prefix+"index.m3u8" if row.get("asset_key") else None,
                       thumbnail_url=prefix+"thumb.jpg" if row.get("asset_key") else None,
                       subtitle_url=prefix+"subtitles.vtt" if row.get("subtitle_id") and row.get("asset_key") else None)
+    if private and row.get("review_id"):
+        for field in ("video_url", "thumbnail_url", "subtitle_url"):
+            if result.get(field):
+                result[field] += "?" + urlencode({"review_id":row["review_id"]})
     return result

@@ -31,7 +31,8 @@ EXAMPLES = {
                      music_rights="Original score", voice_rights="Synthesized narration",
                      evidence="content/source/animate.js", copyright=True, ai_generated=True),
     "Patch": dict(title="Moonlight and Earth"),
-    "Schedule": dict(scheduled_at="{{scheduledAt}}"),
+    "VideoDecision": dict(review_id="{{reviewId}}"),
+    "Schedule": dict(review_id="{{reviewId}}", scheduled_at="{{scheduledAt}}"),
     "Config": dict(guest_limit=5),
     "Catalog": dict(name="Space", active=True),
     "IncidentUpdate": dict(revision=0),
@@ -113,7 +114,7 @@ def make_item(route, method, op, action):
         if "requestBody" in op:
             schema = op["requestBody"]["content"]["application/json"]["schema"]
             model = schema.get("$ref", "Patch").split("/")[-1]
-            data = EXAMPLES[model]
+            data = EXAMPLES["Decision" if action in {"quarantine","remove"} else model]
         headers.append(dict(key="Content-Type", value="application/json"))
         req["body"] = dict(mode="raw", raw=json.dumps(data, ensure_ascii=False, indent=2),
                            options=dict(raw=dict(language="json")))
@@ -144,7 +145,7 @@ def collection():
                 groups.setdefault(folder, []).append(item)
     values = dict(baseUrl="http://127.0.0.1:8100", videoId="moon", filename="moon.jpg",
                   collection="categories", entryId="Space", scheduledAt="2035-01-01T12:00:00Z",
-                  draftId="", profileId="", creatorId="", userId="", commentId="", reportId="",
+                  draftId="", reviewId="", profileId="", creatorId="", userId="", commentId="", reportId="",
                   uploadId="", jobId="", contentRange="", requestKey="")
     return dict(info=dict(name="Pibzu API v1", schema=SCHEMA,
                           description="Run Guest reads only. See api-docs/README.md for isolated write tests."),

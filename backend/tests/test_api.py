@@ -194,15 +194,15 @@ def test_configuration_and_alerts(client):
     alert = client.get("automation/alerts?kind=safety").json()["items"][0]
     assert set(alert)=={"id"}
     assert client.post("admin/videos/whale/retry",json={}).json()["status"] == "HUMAN_REVIEW"
-    assert client.post("admin/videos/whale/approve",json={}).status_code == 409
+    assert client.post("admin/videos/whale/approve",json=review_payload(client,"whale")).status_code == 409
     path = f"admin/reports/{alert['id']}"
     assert client.post(path+"/acknowledge",json={"revision":0}).status_code == 200
     assert client.post(path+"/resolve",json=resolution()).status_code == 403
     sign_in("second","moderator")
     assert client.post(path+"/resolve",json=resolution()).status_code == 200
     sign_in("admin","admin")
-    assert client.post("admin/videos/whale/approve",json={}).status_code == 200
-    assert client.post("admin/videos/whale/publish",json={}).status_code == 200
+    assert client.post("admin/videos/whale/approve",json=review_payload(client,"whale")).status_code == 200
+    assert client.post("admin/videos/whale/publish",json=review_payload(client,"whale")).status_code == 200
     assert client.get("admin/audit_logs").json()["total"] >= 6
 
 
@@ -355,15 +355,15 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     app.dependency_overrides.clear()
     check_media(client, links, 404)
     sign_in("author","admin")
-    assert client.post("admin/"+url+"/approve",json={}).status_code == 403
+    assert client.post("admin/"+url+"/approve",json={"review_id":response["review_id"]}).status_code == 403
     sign_in("review","moderator")
-    assert client.post("admin/"+url+"/approve",json={}).status_code == 200
-    assert client.post("admin/"+url+"/publish",json={}).status_code == 403
+    assert client.post("admin/"+url+"/approve",json={"review_id":response["review_id"]}).status_code == 200
+    assert client.post("admin/"+url+"/publish",json={"review_id":response["review_id"]}).status_code == 403
     sign_in("review","admin")
-    assert client.post("admin/"+url+"/publish",json={}).status_code == 200
+    assert client.post("admin/"+url+"/publish",json={"review_id":response["review_id"]}).status_code == 200
     app.dependency_overrides.clear()
     public = client.get(url).json()
-    assert "evidence" not in public and "upload_id" not in public and "asset_key" not in public
+    assert "review_id" not in public and "evidence" not in public and "upload_id" not in public and "asset_key" not in public
     check_media(client, links, 206)
     with monkeypatch.context() as patch:
         patch.setenv("PIBZU_EDGE_COUNTRIES", "IN")
@@ -402,8 +402,11 @@ def test_creation_private_review_and_publication(client, tmp_path, monkeypatch):
     assert client.post(resolve.replace("resolve","acknowledge"),json={"revision":0}).status_code == 200
     assert client.get("admin/reports?status=OPEN").json()["total"] == 1
     # A fresh scan must not restore the creator's private preview during a hold.
-    assert rescan()["status"] == "HUMAN_REVIEW"
-    assert client.post("admin/"+url+"/approve", json={}).status_code == 409
+    fresh = rescan()
+    assert fresh["status"] == "HUMAN_REVIEW" and fresh["review_id"] != response["review_id"]
+    check_media(client, links[:3], 404)
+    links = streaming_links(client, fresh)
+    assert client.post("admin/"+url+"/approve", json={"review_id":fresh["review_id"]}).status_code == 409
     check_media(client, links, 206)
     sign_in("author", "admin")
     check_media(client, links, 404)
@@ -434,9 +437,9 @@ def test_scheduled_publish_and_automation(client):
     client.put("admin/settings",json={"automation_enabled":True})
     client.post("admin/videos/moon/quarantine",json={})
     client.post("admin/videos/moon/retry",json={})
-    schedule = {"scheduled_at": (datetime.now(timezone.utc)+timedelta(days=1)).isoformat()}
+    schedule = {**review_payload(client,"moon"), "scheduled_at": (datetime.now(timezone.utc)+timedelta(days=1)).isoformat()}
     assert client.post("admin/videos/moon/schedule",json=schedule).status_code == 409
-    assert client.post("admin/videos/moon/approve",json={}).status_code == 200
+    assert client.post("admin/videos/moon/approve",json=review_payload(client,"moon")).status_code == 200
     assert client.post("admin/videos/moon/schedule",json=schedule).status_code == 200
     assert client.post("automation/publish-due",json={}).json()["published"] == []
     client.put("admin/settings",json={"stop_publishing":True})
@@ -570,6 +573,7 @@ def test_scheduler_permissions_and_publication(client, service_token, firebase_v
         db.put("app_settings", {"automation_enabled": True, "stop_publishing": True}, "config")
         row = db.get("videos", "moon")
         db.put("videos", {**row, "status": "SCHEDULED", "approved_by": "editor",
+                          "review_id":"old","approved_review_id":"old","scheduled_review_id":"old",
                           "scheduled_at": "2025-01-01T00:00:00+00:00"})
     assert client.post(DUE, json={}).status_code == 409
     for path in ("me", "profiles", "admin/users", "automation/alerts?kind=safety"):
@@ -945,16 +949,18 @@ def test_creator_market_closure_and_reapproval(client):
     with unit() as db:
         row = db.get("videos","moon")
         epoch = db.get("creators","author")["creator_epoch"]
-        item = {**row,"bundled":False,"creator_id":"author","asset_key":"sample","creator_epoch":epoch}
+        item = {**row,"bundled":False,"creator_id":"author","asset_key":"sample","creator_epoch":epoch,
+                "review_id":"old","approved_review_id":"old"}
         db.put("videos", item, "lesson")
         db.put("videos", {**item,"status":"APPROVED","approved_by":"lead"}, "approved")
         for uid,video in (("blocked",item),("ok",row)):
             db.put("videos",{**video,"status":"SCHEDULED","approved_by":"lead",
+                             "review_id":"old","approved_review_id":"old","scheduled_review_id":"old",
                              "scheduled_at":"2025-01-01T00:00:00+00:00"},uid)
     assert client.get("videos/lesson").status_code == 200
     assert country(client, guest=True).status_code == 200
     assert client.post(approve, json={}).status_code == 409
-    assert client.post("admin/videos/approved/publish",json={}).status_code == 409
+    assert client.post("admin/videos/approved/publish",json={"review_id":"old"}).status_code == 409
     assert client.put("admin/settings",json={"automation_enabled":True}).status_code == 200
     due = client.post("automation/publish-due",json={}).json()
     assert due["published"] == ["ok"] and due["remaining"] == 1
@@ -974,7 +980,7 @@ def test_creator_market_closure_and_reapproval(client):
     assert client.post(approve,json={}).status_code == 200
     assert client.get("admin/teachers").json()["items"][0]["access_active"]
     assert client.get("videos/lesson").status_code == 404
-    assert client.post("admin/videos/approved/publish",json={}).status_code == 409
+    assert client.post("admin/videos/approved/publish",json={"review_id":"old"}).status_code == 409
     assert client.post("automation/publish-due",json={}).json()["published"] == []
     sign_in("author")
     assert {"teacher","creator"} <= set(client.get("me").json()["roles"])
@@ -982,11 +988,11 @@ def test_creator_market_closure_and_reapproval(client):
     assert all(v["approval_paused"] for v in client.get("creator/videos").json()["items"])
     # Simulate the scanner returning only this item for a fresh independent review.
     with unit() as db:
-        db.put("videos", {**db.get("videos","lesson"), "status":"HUMAN_REVIEW"})
+        db.put("videos", {**db.get("videos","lesson"), "status":"HUMAN_REVIEW", "review_id":"new"})
     sign_in("staff","admin")
     assert client.get("admin/videos/blocked").json()["approval_paused"]
-    assert client.post("admin/videos/lesson/approve",json={}).status_code == 200
-    assert client.post("admin/videos/lesson/publish",json={}).status_code == 200
+    assert client.post("admin/videos/lesson/approve",json={"review_id":"new"}).status_code == 200
+    assert client.post("admin/videos/lesson/publish",json={"review_id":"new"}).status_code == 200
     assert client.get("videos/lesson").status_code == 200
     assert client.post("automation/publish-due",json={}).json()["published"] == []
 
@@ -1084,7 +1090,7 @@ def test_urgent_order_and_replay_after_recovery(client):
     sign_in("second","admin")
     assert client.post(case+"/resolve",json=resolution()).status_code == 200
     for step in ("retry","approve","publish"):
-        assert client.post("admin/videos/moon/"+step,json={}).status_code == 200
+        assert client.post("admin/videos/moon/"+step,json={} if step=="retry" else review_payload(client,"moon")).status_code == 200
     app.dependency_overrides.clear()
     assert client.post(path,json=reason,headers=headers).status_code == 200
     assert client.post(path,json={**reason,"urgent":False},headers=headers).status_code == 409
@@ -1111,3 +1117,85 @@ def test_feed_continuation_rechecks_visibility_after_catalog_changes(client):
     assert client.get("feed?after="+"a"*161).status_code == 422
     last = client.get("feed?after=garden").json()
     assert not last["items"] and last["next_offset"] == last["total"]
+
+
+def review_payload(client, uid):
+    response = client.get("admin/videos/"+uid)
+    assert response.status_code == 200
+    return {"review_id":response.json()["review_id"]}
+
+
+def test_release_requires_current_review(client):
+    sign_in("editor", "admin")
+    client.put("admin/settings",json={"automation_enabled":True})
+    path = "admin/videos/moon/"
+    def rescan():
+        assert client.post(path+"quarantine", json={}).status_code == 200
+        return client.post(path+"retry", json={}).json()
+
+    first = rescan()
+    old = {"review_id":first["review_id"]}
+    latest = rescan()
+    current = {"review_id":latest["review_id"]}
+    assert old != current
+    check_media(client, [first["video_url"],latest["video_url"]+"&review_id=x"], 404)
+    check_media(client, [latest["video_url"]], 206)
+    for stale in ({}, old):
+        assert client.post(path+"approve", json=stale).status_code == 409
+    assert client.post(path+"approve", json=current).status_code == 200
+    assert client.post(path+"publish", json=old).status_code == 409
+    future = (datetime.now(timezone.utc)+timedelta(days=1)).isoformat()
+    assert client.post(path+"schedule", json={**old,"scheduled_at":future}).status_code == 409
+    assert client.post(path+"schedule", json={**current,"scheduled_at":future}).status_code == 200
+    with unit() as db:
+        row = {**db.get("videos","moon"), "scheduled_at":"2020-01-01T00:00:00+00:00"}
+        db.put("videos", {**row,"scheduled_review_id":"stale"})
+        db.put("videos", {**row,"approved_review_id":"stale"}, "changed")
+        db.put("videos", row, "held")
+        db.put("reports", {"video_id":"held","urgent":True,"status":"OPEN"})
+        db.put("videos", row, "ready")
+    assert client.get(path.rstrip("/")).json()["approval_paused"]
+    assert client.post(DUE,json={}).json() == {"published":["ready"],"remaining":3}
+    assert not {"approved_by","approved_review_id","scheduled_review_id","scheduled_at"} & rescan().keys()
+
+
+def test_recover_stopped_worker(client, monkeypatch):
+    path = "admin/videos/job"
+    def start(when):
+        with unit() as db:
+            db.put("videos",{**db.get("videos","moon"),"creator_id":"author","bundled":False,
+                             "status":"PROCESSING","process_id":"stopped","started_at":when}, "job")
+
+    sign_in("editor","admin")
+    for when in (storage.now(), "unknown"):
+        start(when)
+        assert not client.get(path).json()["stalled"]
+        assert client.post(path+"/retry").status_code == 409
+    start("2020-01-01T00:00:00+00:00")
+    for uid, role in (("author","admin"),("reviewer","moderator")):
+        sign_in(uid, role)
+        assert client.post(path+"/retry").status_code == 403
+    sign_in("editor","admin")
+    assert client.get(path).json()["stalled"]
+    result = {"status":"HUMAN_REVIEW","asset_key":"fresh"}
+    monkeypatch.setattr(media,"process",lambda video,cfg:result)
+    assert client.post(path+"/retry").json()["review_id"]
+    with unit() as db:
+        assert db.rows("audit_logs",action="video.recover")
+
+    def late(video, cfg):
+        with unit() as db:
+            db.put("videos",{**video,"process_id":"winner"})
+        for name in ("current","late"):
+            folder = media._local("processed/job/"+name)
+            folder.mkdir(parents=True)
+            (folder/"video.mp4").write_bytes(b"private")
+        return {**result,"asset_key":"late"}
+
+    start("2020-01-01T00:00:00+00:00")
+    monkeypatch.setattr(media,"process",late)
+    assert client.post(path+"/retry").status_code == 409
+    assert not media._local("processed/job/late").exists()
+    assert media._local("processed/job/current/video.mp4").exists()
+    with unit() as db:
+        assert db.get("videos","job")["process_id"] == "winner"

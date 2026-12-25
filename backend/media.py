@@ -204,6 +204,10 @@ def purge_upload(upload_id: str):
         _remove(f"{prefix}/{_id(upload_id)}")
 
 
+def discard_revision(uid: str, revision: str):
+    _remove(f"processed/{_id(uid)}/{_id(revision)}")
+
+
 def purge(video: dict):
     """Remove all transcodes, including any older revisions, for one video."""
     _remove(f"processed/{_id(video['id'])}")

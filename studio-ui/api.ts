@@ -33,6 +33,8 @@ export interface List<T> { items: T[], total: number }
 export interface Entry { id: string, name: string, active: boolean }
 export interface Video {
   approval_paused?: boolean
+  review_id?: string
+  stalled?: boolean
   id: string
   title: string
   description: string

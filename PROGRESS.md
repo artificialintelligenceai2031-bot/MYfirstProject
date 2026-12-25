@@ -270,9 +270,25 @@ Live credit data was unavailable. No new paid services were configured.
 - The production web build and 14 targeted Chromium tests passed, including four new page-boundary cases. The private preview on port 3000 returned the correct continuation from the local catalog. Full-screen playback, automatic replay and swipe controls remain in place.
 - **86% complete and 14% remaining** is the revised development estimate for the tested feed changes. The API still evaluates the eligible catalog before slicing pages. Measure database reads and long-session memory on representative catalogs and physical phones before launch. No paid services were enabled.
 
+## Release safety and interrupted processing
+
+- Each completed scan issues a fresh review ID. The API checks the version on staff previews of videos, posters and captions and on approval, scheduling and immediate publication. Due releases skip stale and held lessons while processing valid siblings.
+- An independent administrator can retry a processing job after 30 minutes. Late workers discard their own output if superseded. Local API tests covered stale forms, held schedules, recovery permissions and competing workers.
+
+## Studio review controls
+
+- The two studios send the inspected review ID with release actions. A new scan resets the administrator checklist even when the workflow status stays the same. Older pending reviews require quarantine and a fresh scan.
+- Seven Chromium studio tests passed, including a mid-review refresh and confirmation that the outgoing approval uses the new ID. Nine admin permission and policy tests passed.
+
+## Media recovery and family privacy
+
+- Added paired, read-only media checks to the local SQLite recovery drill. Tests exercised equal-size corruption, missing files on both sides, wrong upload sizes, broken playlists, links, partial uploads and real FFmpeg output. The deletion worker now removes residual screen-time data in the same transaction as each remaining child profile. Tests protected another family's records and verified dry-run behavior.
+- Local checks passed with 69 backend tests and 8 skips, 60 Firestore emulator tests and 1 skip, 15 portal tests, both production studio builds and 7 Chromium studio tests. The private port 3000 preview returned six lessons and partial MP4 content. No paid service was activated.
+- **90% complete and 10% remaining** is a development planning estimate based on the release controls, processing recovery, restore checks and privacy cleanup. It is not a launch certification. Device, live infrastructure, independent child-safety and store release checks remain open.
+
 ## Resume here
 
-1. Fetch main and check GitHub Actions for the latest revision. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Follow the [studio session checks](documentation/quality.md#studio-session-checks) with synthetic accounts before using real accounts.
+1. Fetch main and check GitHub Actions for the latest revision. Coordinate the API and studio rollout, rescan unversioned pending lessons, and rehearse the paired database and media restore offline. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Follow the [studio session checks](documentation/quality.md#studio-session-checks) with synthetic accounts before using real accounts.
 2. Follow README.md and test playback, five distinct guest videos, reporting, parental consent, time limits and profile switching on an emulator and a low-memory device. The offline demo covers five bundled clips. The connected app still needs physical-device tests and release signing.
 3. Repeat the local upload and emergency removal drill with approved live scanner and moderation services in isolated staging. Rehearse escalation and a two-person handoff with trained staff. Validate Firestore rules, indexes, audit coverage, deletion and backup/restore. Verify deployment assumptions and actual pricing. Validate automation against sandbox providers before enabling it.
 4. Validate the shared timer and the new family access workflow with external verification in staging. Confirm the scope of guardian authority per child, validate trusted region injection, origin isolation, creator migration and guest controls in staging, and complete child safety review, licensing, accessibility and supervised usability checks before release. Review all policy drafts. The six bundled development lessons require human sign-off before any public use.

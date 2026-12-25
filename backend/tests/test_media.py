@@ -99,6 +99,8 @@ def test_private_adaptive_output_and_playback(clip):
         assert len(segments) == 2
         assert all(content(media.serve(video, s)).startswith(b"\x47") for s in segments)
     # Decode both renditions via the real HLS demuxer, including audio.
+    from check_restore import check_video, inventory
+    check_video(inventory(media._local("")), video)
     manifest = media._local(f"processed/clip/{video['asset_key']}/index.m3u8")
     subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(manifest),
                     "-map", "0", "-f", "null", "-"], check=True)

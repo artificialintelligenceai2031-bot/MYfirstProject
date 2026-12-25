@@ -130,7 +130,7 @@ function Library({recent=false}:{recent?:boolean}) {
     </select></label>}
     {!data ? <Loading error={error}/> : <>
       {data.items.length === 0 && <Empty>{status?'No videos in this stage.':'Upload your first lesson to start your library.'}</Empty>}
-      {data.items.map(video => <VideoCard video={video} key={video.id+'-'+video.status}/>)}
+      {data.items.map(video => <VideoCard video={video} key={video.id+'-'+video.status+'-'+video.review_id}/>)}
       {!recent && <Pagination offset={offset} total={data.total} limit={limit} change={setOffset}/>}
     </>}
   </>
@@ -167,10 +167,10 @@ function VideoCard({video:v}:{video:Video}) {
         <button disabled={busy}>Send appeal</button>
       </form></details>}
     {v.approval_paused && <Alert>Release paused. Ask your reviewer to review this lesson again.</Alert>}
-    {v.status === 'APPROVED' && !v.approval_paused && <form className="actions items-end" onSubmit={e => {
+    {v.status === 'APPROVED' && v.review_id && !v.approval_paused && <form className="actions items-end" onSubmit={e => {
       e.preventDefault()
       const time = new Date(String(new FormData(e.currentTarget).get('time')))
-      run(async () => { await request(token,'/creator'+path+'/schedule','POST',{scheduled_at:time.toISOString()}) },'Publication scheduled.')
+      run(async () => { await request(token,'/creator'+path+'/schedule','POST',{review_id:v.review_id,scheduled_at:time.toISOString()}) },'Publication scheduled.')
     }}>
       <label>Publish date and time (local)<input type="datetime-local" name="time" required/></label>
       <button disabled={busy}>Schedule</button>
