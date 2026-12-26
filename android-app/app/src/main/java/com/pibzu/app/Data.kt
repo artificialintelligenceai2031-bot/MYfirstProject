@@ -3,19 +3,12 @@ package com.pibzu.app
 import android.app.Activity
 import android.app.Application
 import android.content.Context
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.*
 import androidx.work.*
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
-import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.GoogleAuthProvider
 import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.tasks.await
@@ -116,35 +109,30 @@ interface Service {
     @DELETE("profiles/{id}") suspend fun delete(@HeaderMap headers: HeadersMap, @Path("id") id: String)
 }
 val Context.prefs by preferencesDataStore("pibzu")
+internal fun service(): Service = Retrofit.Builder().baseUrl(BuildConfig.API + "api/v1/")
+    .client(OkHttpClient.Builder().followRedirects(false).build())
+    .addConverterFactory(GsonConverterFactory.create()).build().create(Service::class.java)
+
 @Singleton
 class Repository @Inject constructor(@ApplicationContext val context: Context) {
-    val api = Retrofit.Builder().baseUrl(BuildConfig.API + "api/v1/")
-        .client(OkHttpClient.Builder().followRedirects(false).build())
-        .addConverterFactory(GsonConverterFactory.create()).build().create(Service::class.java)
+    val api = service()
     private val firebase: FirebaseApp? by lazy {
-        if (listOf(BuildConfig.FIREBASEAPIKEY, BuildConfig.FIREBASEPROJECT, BuildConfig.FIREBASEAPPID, BuildConfig.WEBCLIENTID).any { it.isBlank() }) null
-        else {
-            val app = FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context,
-                FirebaseOptions.Builder().setApplicationId(BuildConfig.FIREBASEAPPID)
-                    .setProjectId(BuildConfig.FIREBASEPROJECT).setApiKey(BuildConfig.FIREBASEAPIKEY).build())
-            if (BuildConfig.APP_CHECK) {
-                FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
-                    PlayIntegrityAppCheckProviderFactory.getInstance()
-                )
-            }
-            app
-        }
+        AccountMode.initialize(context)
     }
-    val auth: FirebaseAuth? by lazy { firebase?.let { FirebaseAuth.getInstance(it) } }
+    val auth: FirebaseAuth? by lazy { firebase?.let { AccountMode.auth(it) } }
     suspend fun signIn(activity: Activity) {
         val firebase = checkNotNull(auth)
-        val option = GetSignInWithGoogleOption.Builder(BuildConfig.WEBCLIENTID).build()
-        val credential = CredentialManager.create(activity).getCredential(
-            activity, GetCredentialRequest.Builder().addCredentialOption(option).build()
-        ).credential
-        val google = GoogleIdTokenCredential.createFrom(credential.data)
-        val token = GoogleAuthProvider.getCredential(google.idToken, null)
-        firebase.currentUser?.reauthenticate(token)?.await() ?: firebase.signInWithCredential(token).await()
+        val token = AccountMode.credential(activity)
+        val current = firebase.currentUser
+        if (current == null) firebase.signInWithCredential(token).await()
+        else try {
+            current.reauthenticate(token).await()
+        } catch (failure: com.google.firebase.auth.FirebaseAuthException) {
+            // A freshly started USB emulator can have a new disposable user ID.
+            if (!AccountMode.usb) throw failure
+            firebase.signOut()
+            firebase.signInWithCredential(token).await()
+        }
         firebase.currentUser?.getIdToken(true)?.await()
     }
     suspend fun headers(profile: Profile? = null, parent: Boolean = false): HeadersMap {

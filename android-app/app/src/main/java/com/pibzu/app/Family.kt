@@ -213,7 +213,9 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
             } finally { busy = false }
         }
     }
-    fun enter(activity: Activity, complete: () -> Unit) = perform("Google sign-in didn't finish. Please ask a parent to try again.") {
+    fun enter(activity: Activity, complete: () -> Unit) = perform(
+        if (AccountMode.usb) "Check the USB connection and test server, then retry."
+        else "Google sign-in didn't finish. Please ask a parent to try again.") {
         repo.signIn(activity)
         refreshParent()
         sessionStarted = android.os.SystemClock.elapsedRealtime()

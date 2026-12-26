@@ -259,7 +259,8 @@ private fun ChildScreen(vm: Family, go: (String) -> Unit, content: @Composable (
     val ask = { go("login") }
     val child = vm.profile
     when {
-        vm.failed -> Landing(stringResource(R.string.offline)) {
+        vm.failed -> Landing(stringResource(R.string.offline),
+            if (AccountMode.usb) "Reconnect the USB cable and run the test launcher on your computer. Then try again." else "") {
             Action("Try Again") { vm.load() }
             TextButton(onClick = ask) { Text("Ask a Parent") }
         }

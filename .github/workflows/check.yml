@@ -105,6 +105,28 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test connected USB build with local Firebase Auth and FastAPI
+        working-directory: android-app/usb
+        run: |
+          python -m pip install -r ../../backend/requirements.txt
+          npm install --prefix "$RUNNER_TEMP/usb" --ignore-scripts --no-audit --no-fund firebase-tools@14.27.0
+          "$RUNNER_TEMP/usb/node_modules/.bin/firebase" emulators:exec --only auth --project demo-pibzu-usb "python session.py --check"
+          python package.py
+          cd ../app/build/usb-kit/android-app/usb
+          "$RUNNER_TEMP/usb/node_modules/.bin/firebase" emulators:exec --only auth --project demo-pibzu-usb "python session.py --verify-kit"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PIBZU-USB-Test
+          path: android-app/app/build/usb-kit/
+          if-no-files-found: error
+          retention-days: 7
+
   infrastructure:
     runs-on: ubuntu-latest
     timeout-minutes: 10

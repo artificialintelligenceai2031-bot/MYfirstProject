@@ -40,6 +40,12 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verify
 
 val phoneDemo = setting("phoneDemo", "false").toBooleanStrict()
 
+val usbTest = setting("usbTest", "false").toBooleanStrict()
+require(!usbTest || (!phoneDemo && releaseSettings.values.all { it.isBlank() }
+    && setting("debugApi").isBlank() && !setting("debugAppCheck", "false").toBooleanStrict())) {
+    "Use a clean Gradle configuration for isolated USB tests"
+}
+
 android {
     namespace = "com.pibzu.app"
     compileSdk = 36
@@ -62,6 +68,12 @@ android {
             buildConfigField("String", it.uppercase(), "\"$value\"")
         }
     }
+    sourceSets.getByName("release").java.srcDir("src/standard/java")
+    sourceSets.getByName("debug").java.srcDir(if (usbTest) "src/usb/java" else "src/standard/java")
+    if (usbTest) {
+        sourceSets.getByName("testDebug").java.srcDir("src/usbTest/java")
+        sourceSets.getByName("debug").manifest.srcFile("src/usb/AndroidManifest.xml")
+    }
     if (phoneDemo) {
         sourceSets.getByName("debug") {
             manifest.srcFile("src/demo/AndroidManifest.xml")
@@ -70,12 +82,13 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            if (usbTest) applicationIdSuffix = ".usb"
             if (phoneDemo) {
                 applicationIdSuffix = ".demo"
                 buildConfigField("boolean", "PHONE_DEMO", "true")
             }
             buildConfigField("boolean", "APP_CHECK", setting("debugAppCheck", "false").toBooleanStrict().toString())
-            val api = setting("debugApi", setting("api", "http://10.0.2.2:8100/"))
+            val api = if (usbTest) "http://127.0.0.1:8115/" else setting("debugApi", setting("api", "http://10.0.2.2:8100/"))
             buildConfigField("String", "API", "\"${api.trimEnd('/')}/\"")
         }
         getByName("release") {

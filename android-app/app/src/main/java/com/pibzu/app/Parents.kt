@@ -84,9 +84,11 @@ fun Login(vm: Family, close: () -> Unit, complete: () -> Unit) {
     Landing(stringResource(R.string.login_title),stringResource(R.string.login_body)) {
         Text("Safe Videos  •  Parental Controls\nAge-Appropriate Learning  •  Privacy Protection",
             textAlign = TextAlign.Center,style = MaterialTheme.typography.bodyMedium)
+        if (AccountMode.usb) Text("USB test only. Use invented profiles. No real Google account is needed.")
         if (vm.repo.auth != null) {
-            Action(stringResource(R.string.google),enabled = !vm.busy) {
-                val intent = manager.createConfirmDeviceCredentialIntent("Parent area","Confirm your device lock before Google sign-in.")
+            Action(if (AccountMode.usb) "Unlock test family" else stringResource(R.string.google),enabled = !vm.busy) {
+                val prompt = if (AccountMode.usb) "Unlock the local test family." else "Confirm your device lock before Google sign-in."
+                val intent = manager.createConfirmDeviceCredentialIntent("Parent area",prompt)
                 if (intent == null) vm.message = "A parent needs to set a device screen lock first."
                 else unlock.launch(intent)
             }
@@ -111,6 +113,7 @@ fun ParentDashboard(vm: Family, done: () -> Unit) {
     }
     Form {
         TopTitle("Parent area",done)
+        if (AccountMode.usb) Text("Local test family • Use invented details only")
         Text("This area locks when you leave or after four minutes.",style = MaterialTheme.typography.bodyMedium)
         if (BuildConfig.POLICY.startsWith("https://")) TextButton(onClick = { uri.openUri(BuildConfig.POLICY) }) {
             Text("Read the privacy policy")

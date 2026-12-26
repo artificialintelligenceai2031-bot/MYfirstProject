@@ -19,6 +19,9 @@ from storage import check
 
 @asynccontextmanager
 async def lifespan(app):
+    # Emulator tokens are valid only in a deliberately isolated test process.
+    if os.getenv("FIREBASE_AUTH_EMULATOR_HOST") and not getattr(app.state, "isolated_auth_test", False):
+        raise RuntimeError("Firebase Auth emulator is unavailable on the normal API")
     initialize()
     yield
 

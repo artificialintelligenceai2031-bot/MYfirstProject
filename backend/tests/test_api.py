@@ -1199,3 +1199,10 @@ def test_recover_stopped_worker(client, monkeypatch):
     assert media._local("processed/job/current/video.mp4").exists()
     with unit() as db:
         assert db.get("videos","job")["process_id"] == "winner"
+
+
+def test_normal_server_refuses_emulator_tokens(monkeypatch):
+    monkeypatch.setenv("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099")
+    with pytest.raises(RuntimeError, match="Firebase Auth emulator"):
+        with TestClient(app):
+            pass
