@@ -68,8 +68,13 @@ fun ProfilePage(vm: Family, go: (String) -> Unit) = Form {
     Toggle("High contrast",vm.highContrast) { vm.toggle("contrast",it) }
     Toggle("Less motion",vm.reduceMotion) { vm.toggle("motion",it) }
     Toggle("Subtitles",vm.subtitles) { vm.toggle("captions",it) }
-    Toggle("Save mobile data",vm.dataSaver) { vm.toggle("economy",it) }
-    Action("Parent area",Icons.Rounded.Lock) { go("login") }
+    if (BuildConfig.PHONE_DEMO) {
+        Text("Offline demo for adults", style = MaterialTheme.typography.titleLarge)
+        Text("Saved videos stay in this session. Accounts, parental controls and reporting require the connected app.")
+    } else {
+        Toggle("Save mobile data",vm.dataSaver) { vm.toggle("economy",it) }
+        Action("Parent area",Icons.Rounded.Lock) { go("login") }
+    }
 }
 
 @Suppress("DEPRECATION")

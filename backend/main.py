@@ -12,7 +12,7 @@ import admin
 import creator
 import family
 import media
-from access import DB, Paging, User, settings, viewing_market
+from access import DB, Paging, User, approved_apps, settings, viewing_market
 from catalog import CONTENT, bundled_order, active_profile, allowed_catalog, eligible, initialize, require_visible, source_allowed, urgent_hold, urls
 from storage import check
 
@@ -22,6 +22,10 @@ async def lifespan(app):
     # Emulator tokens are valid only in a deliberately isolated test process.
     if os.getenv("FIREBASE_AUTH_EMULATOR_HOST") and not getattr(app.state, "isolated_auth_test", False):
         raise RuntimeError("Firebase Auth emulator is unavailable on the normal API")
+    if os.getenv("PIBZU_APP_CHECK", "0") not in ("0", "1"):
+        raise ValueError("PIBZU_APP_CHECK must be 0 or 1")
+    if os.getenv("PIBZU_APP_CHECK") == "1":
+        approved_apps()
     initialize()
     yield
 

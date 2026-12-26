@@ -1,7 +1,8 @@
 mock_provider "google" {}
 
 variables {
-  project_id = "pibzu-validation"
+  project_id    = "pibzu-validation"
+  app_check_ids = ["1:111:web:1234", "1:111:android:abcd"]
 }
 
 run "bootstrap" {
@@ -56,6 +57,10 @@ run "approved_edge" {
     schedule_due           = true
     alert_email            = "operations@example.invalid"
     billing_account        = "000000-000000-000000"
+  }
+  assert {
+    condition     = local.api_config.PIBZU_APP_CHECK_IDS == "1:111:android:abcd,1:111:web:1234"
+    error_message = "Supply the approved Firebase App IDs to FastAPI."
   }
   assert {
     condition     = google_service_account.scheduler[0].account_id != google_service_account.identity["automation"].account_id && google_cloud_scheduler_job.publish[0].http_target[0].oidc_token[0].audience == var.api_url
@@ -138,4 +143,21 @@ run "reject_edge_without_viewer_markets" {
     public_launch_approved = true
   }
   expect_failures = [google_cloud_run_v2_service_iam_member.public_edge["api"]]
+}
+
+run "reject_missing_app_ids" {
+  command = plan
+  variables {
+    images        = { api = "us-central1-docker.pkg.dev/pibzu-validation/pibzu/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    api_url       = "https://api.invalid"
+    app_check     = true
+    app_check_ids = []
+  }
+  expect_failures = [google_cloud_run_v2_service.app["api"]]
+}
+
+run "reject_wildcard_app_ids" {
+  command = plan
+  variables { app_check_ids = ["1:111:web:*"] }
+  expect_failures = [var.app_check_ids]
 }

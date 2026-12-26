@@ -105,7 +105,8 @@ fun Feed(vm: Family, requested: String?, go: (String) -> Unit, consume: () -> Un
         if (!nearEnd || !more || error) return@LaunchedEffect
         try {
             if (BuildConfig.PHONE_DEMO) {
-                clips.addAll(vm.demoLessons)
+                clips.addAll(offlineFeed(vm.demoLessons, initial))
+                consume()
                 more = false
                 return@LaunchedEffect
             }
@@ -383,7 +384,7 @@ private fun BoxWithConstraintsScope.Movie(
         }
     }
     val accent = when (vm.config.theme) { "sunset" -> Sun; "mint" -> Mint; else -> Aqua }
-    val bottom = if (BuildConfig.PHONE_DEMO) 0.dp else FeedBarHeight
+    val bottom = FeedBarHeight
     val portrait = maxHeight > maxWidth
     val compact = maxHeight < 560.dp
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -423,7 +424,7 @@ private fun BoxWithConstraintsScope.Movie(
                     Image(painterResource(R.drawable.logo), stringResource(R.string.brand),
                         Modifier.width(86.dp).aspectRatio(2.59f), colorFilter = ColorFilter.tint(Color.White))
                     Spacer(Modifier.weight(1f))
-                    if (!BuildConfig.PHONE_DEMO) Floating(Icons.Rounded.Search,"Search") { go("search") }
+                    Floating(Icons.Rounded.Search,"Search") { go("search") }
                     Floating(if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,if (muted) "Unmute" else "Mute") {
                         muted = !muted
                         player?.volume = if (muted) 0f else 1f
@@ -437,15 +438,18 @@ private fun BoxWithConstraintsScope.Movie(
                     if (profile != null && !profile.little) Floating(Icons.Rounded.Favorite,"Like") {
                         vm.send(clip,"react",mapOf("reaction" to "Loved It!"),"Loved it!")
                     }
-                    if (!BuildConfig.PHONE_DEMO) Floating(if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    Floating(if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                         if (bookmarked) "Remove from Saved" else "Save",bookmarked) {
-                        if (profile == null) go("login")
+                        if (BuildConfig.PHONE_DEMO) {
+                            vm.saved = vm.saved + (clip.id to !bookmarked)
+                            vm.message = if (bookmarked) "Removed from Saved" else "Saved for this session"
+                        } else if (profile == null) go("login")
                         else vm.send(clip,"bookmark",mapOf("saved" to !bookmarked),if (bookmarked) "Removed" else "Saved!")
                     }
 
                     if (!BuildConfig.PHONE_DEMO) Floating(Icons.Rounded.MoreHoriz,"More") { player?.pause(); panel = "More" }
                 }
-                Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = if (BuildConfig.PHONE_DEMO) 18.dp else 66.dp, bottom = 17.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 66.dp, bottom = 17.dp)) {
                     if (vm.subtitles && cues.isNotEmpty()) {
                         AndroidView(factory = { context -> SubtitleView(context).apply {
                             setUserDefaultStyle()

@@ -171,7 +171,7 @@ fun Browse(vm: Family, route: String, open: (Video) -> Unit, go: (String) -> Uni
     val learn = route == "learn"
     val saved = route == "saved"
     val search = route == "search"
-    if (saved && p == null) {
+    if (saved && p == null && !BuildConfig.PHONE_DEMO) {
         Landing("Saved", stringResource(R.string.empty)) {
             Action("Explore Videos") { go("explore") }
             TextButton(onClick = { go("login") }) { Text("Ask a Parent") }
@@ -208,7 +208,9 @@ fun Browse(vm: Family, route: String, open: (Video) -> Unit, go: (String) -> Uni
         error = false
         loading = true
         try {
-            val page = vm.api.list(vm.headers(), if (saved) "bookmarks" else "search", filters, offset)
+            val page = if (BuildConfig.PHONE_DEMO) {
+                offlinePage(vm.demoLessons, filters, if (saved) vm.saved else null)
+            } else vm.api.list(vm.headers(), if (saved) "bookmarks" else "search", filters, offset)
             clips += page.items
             total = page.total
         } catch (e: CancellationException) { throw e }
@@ -260,7 +262,7 @@ fun Browse(vm: Family, route: String, open: (Video) -> Unit, go: (String) -> Uni
                     trailingIcon = { IconButton(onClick = { submit() }) { Icon(Icons.Rounded.Search,"Search") } },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { submit() })) }
                 item { Chips(listOf(Topic("","Any language")) + vm.languages,{ it.id == language }, { it.name }) { language = it.id } }
-                if (p?.little != true) item { Chips(listOf(null) + (1..12).toList(),{ it == grade }, { if (it == null) "All grades" else "Grade $it" }) { grade = it } }
+                if (!BuildConfig.PHONE_DEMO && p?.little != true) item { Chips(listOf(null) + (1..12).toList(),{ it == grade }, { if (it == null) "All grades" else "Grade $it" }) { grade = it } }
             }
             items(clips) { clip -> ClipRow(vm,clip) { open(clip) } }
             if (saved && clips.isNotEmpty()) item {
@@ -281,4 +283,21 @@ fun Browse(vm: Family, route: String, open: (Video) -> Unit, go: (String) -> Uni
         if (error) item { Action("Try Again") { retry++ } }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
     }
+}
+
+// Search only the five bundled demo assets. No search history is recorded.
+internal fun offlinePage(lessons: List<Video>, filters: Map<String,String>, saved: Map<String,Boolean>?): Page<Video> {
+    val term = filters["q"].orEmpty().trim()
+    val matches = lessons.filter { clip ->
+        (saved == null || saved[clip.id] == true) &&
+            (filters["category"] ?: clip.category) == clip.category &&
+            (filters["language"] ?: clip.language) == clip.language &&
+            listOfNotNull(clip.title,clip.category,clip.description,clip.objective).any { it.contains(term,ignoreCase = true) }
+    }
+    return Page(matches,matches.size)
+}
+
+internal fun offlineFeed(lessons: List<Video>, selected: String?): List<Video> {
+    val start = lessons.indexOfFirst { it.id == selected }
+    return if (start <= 0) lessons else lessons.drop(start) + lessons.take(start)
 }

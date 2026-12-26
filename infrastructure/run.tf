@@ -11,6 +11,7 @@ locals {
     PIBZU_AUTOMATION_EMAIL    = google_service_account.identity["automation"].email
     PIBZU_SCHEDULER_EMAIL     = var.schedule_due ? google_service_account.scheduler[0].email : ""
     PIBZU_AUTOMATION_AUDIENCE = var.api_url
+    PIBZU_APP_CHECK_IDS       = join(",", sort(tolist(var.app_check_ids)))
     PIBZU_APP_CHECK           = var.app_check ? "1" : "0"
   }
 }
@@ -58,6 +59,10 @@ resource "google_cloud_run_v2_service" "app" {
   }
   depends_on = [google_project_service.enabled, google_project_iam_member.api_data, google_storage_bucket_iam_member.api_media, google_secret_manager_secret_iam_member.api, google_firestore_database.app]
   lifecycle {
+    precondition {
+      condition     = each.key != "api" || !var.app_check || length(var.app_check_ids) > 0
+      error_message = "List approved Firebase App IDs before enabling App Check."
+    }
     precondition {
       condition     = each.key != "api" || var.api_url != ""
       error_message = "Configure api_url before deploying the API."

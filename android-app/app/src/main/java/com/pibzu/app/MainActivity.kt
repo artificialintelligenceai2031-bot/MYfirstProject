@@ -147,16 +147,8 @@ val mainTabs = listOf(
 
 @Composable
 fun PibzuApp(vm: Family, link: String?) = PibzuTheme(vm.highContrast) {
-    if (BuildConfig.PHONE_DEMO) {
-        Surface(Modifier.fillMaxSize(), color = Cream) {
-            Box(Modifier.fillMaxSize()) {
-                when {
-                    vm.failed -> Landing("Demo unavailable", "Reinstall the offline demo package.")
-                    !vm.ready -> Splash(vm)
-                    else -> Feed(vm, null, {}, {})
-                }
-            }
-        }
+    if (BuildConfig.PHONE_DEMO && vm.failed) {
+        Landing("Demo unavailable", "Reinstall the offline demo package.")
         return@PibzuTheme
     }
     val nav = rememberNavController()
@@ -164,7 +156,7 @@ fun PibzuApp(vm: Family, link: String?) = PibzuTheme(vm.highContrast) {
     val snack = remember { SnackbarHostState() }
     val little = vm.profile?.little == true
     val tabs = if (little) listOf(mainTabs[0].copy(title = R.string.watch), mainTabs[1], mainTabs[3]) else mainTabs
-    var requested by remember { mutableStateOf(link) }
+    var requested by remember { mutableStateOf(if (BuildConfig.PHONE_DEMO) null else link) }
     val go: (String) -> Unit = { target ->
         nav.navigate(target) {
             if (target == "home") popUpTo("home") { inclusive = true }

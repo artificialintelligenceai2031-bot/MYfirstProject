@@ -60,3 +60,29 @@ def test_malware_precedes_cloud(signed, monkeypatch):
     for exit_code, expected in [(1, False), (2, None)]:
         monkeypatch.setattr(reviewer.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=exit_code))
         assert signed() is expected
+
+
+@pytest.mark.parametrize("case", ["multiple", "blocked", "prompt", "parts", "duplicate", "extra", "thought"])
+def test_ambiguous_assessment_stays_pending(signed, monkeypatch, case):
+    monkeypatch.setattr(reviewer.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=0))
+    verdict = {k: True for k in reviewer.MODEL_CHECKS}
+    verdict.update(speech_summary="None", ocr_summary="Hello")
+    part = {"text": json.dumps(verdict)}
+    candidate = {"finishReason": "STOP", "content": {"parts": [part]}}
+    result = {"candidates": [candidate]}
+    if case == "multiple":
+        result["candidates"].append({"finishReason": "SAFETY"})
+    elif case == "blocked":
+        candidate["safetyRatings"] = [{"blocked": True}]
+    elif case == "prompt":
+        result["promptFeedback"] = {"blockReason": "SAFETY"}
+    elif case == "parts":
+        candidate["content"]["parts"].append({"text": "conflict"})
+    elif case == "duplicate":
+        part["text"] = '{"age":false,' + part["text"][1:]
+    elif case == "extra":
+        part["text"] = json.dumps({**verdict, "unrecognized": False})
+    elif case == "thought":
+        part["thought"] = True
+    monkeypatch.setattr(reviewer, "_model_request", lambda *args: result)
+    assert signed() is None

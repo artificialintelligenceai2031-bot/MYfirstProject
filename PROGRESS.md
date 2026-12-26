@@ -297,6 +297,27 @@ Live credit data was unavailable. No new paid services were configured.
 - Two connected tests passed locally. Robolectric exercised the Android Firebase SDK for sign-in, reauthentication and sign-out. Retrofit exercised the live local family and media endpoints. The signed test APK passed package and permission checks. The extracted server served MP4, poster and subtitle ranges for all six lessons. The backend passed 70 tests with 8 emulator-only skips, and the normal Android debug tests and build passed.
 - **95% development complete and 5% remaining** is a planning estimate for implementation through the connected test kit. USB installation on physical hardware, live Google sign-in, App Check, external verification, production infrastructure, independent safety review and release gates remain unverified. The kit requires a computer and synthetic data. No paid services were activated.
 
+## Registered Firebase clients
+
+- Authenticated calls with App Check enabled now require a verified proof from an explicitly approved Android or web App ID. Invalid settings stop startup. Terraform checks the list before deploying an API with enforcement enabled.
+- Six targeted API checks and twelve mock Terraform plans passed. Configure all approved clients before rollout. Live Play Integrity and web attestation remain unverified.
+
+## Moderation response checks
+
+- The reviewer holds blocked prompts, conflicting candidates, ambiguous verdicts and duplicate check names for investigation. The API never promotes an incomplete or unexpected check set. Coverage includes contradictory age verdicts and blocked assessments.
+- Local backend suite passed 82 tests with 8 Firestore-only skips. No external model, live scanner or paid service was called.
+
+## Offline phone navigation
+
+- Brought the existing full-height feed, topic browser, search, Learn, Saved and profile settings together in the standalone Android demo. Searches stay local. Saves last for the current session. Guest limits remain in effect and the demo explains which services require a connected build.
+- Two catalog tests and the Robolectric navigation test passed. Verified the demo APK signature, distinct application ID, absence of Internet permission and all five MP4, thumbnail and caption sets. No physical phone was available.
+
+## Android release controls and remaining work
+
+- Added checks on the compiled Play bundle for package identity, SDK versions, permission drift, backup, network policy, App Links and unwanted demo assets. Added a JDK tool to compare an externally signed bundle with the exact reviewed unsigned build and an independently supplied upload certificate fingerprint.
+- The release build passed using synthetic settings. A disposable test certificate verified all 789 signed payload files locally. The test rejected an unsigned copy, a mismatched certificate and added content. No production key was created, no account was enrolled and nothing was submitted to Play.
+- The overall estimate remains **95% complete and 5% remaining**. A more precise percentage would overstate the available evidence. The owner confirmed there is no Firebase or signing setup. Live authentication and moderation, physical device checks, independent safeguarding, legal and content approvals, hosting and store release are still open. No paid service was enabled.
+
 ## Resume here
 
 1. Fetch main and check GitHub Actions for the latest revision. Coordinate the API and studio rollout, rescan unversioned pending lessons, and rehearse the paired database and media restore offline. Use an isolated Firebase project to verify Google sign-in and token revocation for both studios. Follow the [studio session checks](documentation/quality.md#studio-session-checks) with synthetic accounts before using real accounts.

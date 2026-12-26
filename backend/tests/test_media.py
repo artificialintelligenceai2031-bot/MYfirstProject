@@ -151,6 +151,10 @@ def test_signed_review(monkeypatch, clip):
             del checks["age"]
         nonce = manifest["nonce"] if action != "replay" else "expired"
         result = json.dumps({"nonce": nonce, "checks": checks}).encode()
+        if action == "duplicate":
+            result = result.replace(b'"age": true', b'"age": false, "age": true')
+        if action == "extra":
+            result = result.replace(b'"age": true', b'"unexpected": false, "age": true')
         sig = media._signature(secret, b"verdict", stamp, result)
         return httpx.Response(200, content=result, headers={"X-Pibzu-Signature": "" if action == "forge" else sig})
 
@@ -159,7 +163,7 @@ def test_signed_review(monkeypatch, clip):
     config = {"max_duration_seconds": 10, "video_quality": 360}
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         monkeypatch.setattr(media.httpx, "stream", client.stream)
-        for action in ("missing", "replay", "forge", "deny"):
+        for action in ("missing", "replay", "forge", "deny", "duplicate", "extra"):
             result = media.process(video, config)
             assert result["status"] == ("QUARANTINED" if action == "deny" else "AI_REVIEW")
             assert result["asset_key"] is None

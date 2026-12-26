@@ -2,6 +2,12 @@
 
 Start with an isolated private staging project, synthetic accounts and original test media. This guide does not grant deployment or spending approval. No live infrastructure is needed to validate the code or model costs.
 
+## Configure App Check before traffic
+
+Register each Android, web viewer and studio client in the intended Firebase project. Collect the exact App IDs from project settings. Keep unapproved test clients out of the production list, even when the Firebase project is shared. Configure `app_check_ids` with the reviewed set before enabling `app_check`. The API reads the comma-separated `PIBZU_APP_CHECK_IDS` with `PIBZU_APP_CHECK=1`. Missing IDs stop an enabled API from starting. Deploy the list with all supported clients at once. Remove retired registrations after users have migrated.
+
+With staging accounts verify a signed-in request from each registered app, rejection of another same-project app and rejection of an expired or revoked login. Guest playback and automation service identities have separate policies. Exercise actual Play Integrity and web attestation before public exposure.
+
 ## Monthly planning estimates
 
 Download [the interactive calculator](costs.html) and open it locally in a browser. It has no external dependencies. Change viewer counts, traffic, compute, moderation time and unit prices. Save the inputs separately if needed, as reloading resets them.

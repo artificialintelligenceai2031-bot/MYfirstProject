@@ -128,6 +128,13 @@ class Principal:
         return row
 
 
+def approved_apps():
+    ids = os.getenv("PIBZU_APP_CHECK_IDS", "").split(",")
+    if not all(re.fullmatch(r"1:[0-9]+:(android|web):[0-9a-fA-F]+", value) for value in ids):
+        raise ValueError("Configure PIBZU_APP_CHECK_IDS with approved Firebase application IDs")
+    return frozenset(ids)
+
+
 def identity(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(auth_scheme)):
     if not credentials:
         check("authorization" not in request.headers, "Bearer token required", 401)
@@ -173,7 +180,9 @@ def identity(request: Request, credentials: HTTPAuthorizationCredentials | None 
                 firebase_admin.initialize_app()
         claims = auth.verify_id_token(token, check_revoked=True)
         if proof is not None:
-            app_check.verify_token(proof)
+            attestation = app_check.verify_token(proof)
+            if attestation.get("app_id") not in approved_apps():
+                raise ValueError("Unapproved application")
     except Exception:
         raise HTTPException(401, failure) from None
 

@@ -65,7 +65,7 @@ The output is `android-app/app/build/usb-kit`. The independent offline demo rema
 
 ### Offline Android demo for adult testing
 
-From android-app run `./build-demo.sh` with Python 3 and the Android build tools above. The script creates and checks `app/build/PIBZU-Demo.apk`. GitHub Actions also provides a PIBZU-Offline-Demo ZIP. Extract the APK and open it on Android 8 or newer. The separate demo app plays five bundled lessons without a backend. Test swiping, auto replay, captions and quizzes in airplane mode. This guest-only build has no internet permission, family accounts, parental controls or reporting. Use it for adult evaluation only.
+From android-app run `./build-demo.sh` with Python 3 and the Android build tools above. The script creates and checks `app/build/PIBZU-Demo.apk`. GitHub Actions also provides a PIBZU-Offline-Demo ZIP. Extract the APK and open it on Android 8 or newer. The separate demo app plays five bundled lessons without a backend. Explore topics, search the local catalog, try Daily Discovery and save lessons for the current session. Profile offers high contrast, reduced motion and subtitles. Test swiping, auto replay, captions and quizzes in airplane mode. This guest-only build has no internet permission, family accounts, parental controls or reporting. Use it for adult evaluation only.
 
 ## Family access for internal testing
 

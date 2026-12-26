@@ -21,4 +21,5 @@ if output=$("$build" :app:verifyReleaseConfig "${fixture[@]}" -Ppibzu.policy=htt
     exit 1
 fi
 grep -F 'Invalid HTTPS URL for pibzu.policy' <<< "$output" || { echo "$output"; exit 1; }
-"$build" testReleaseUnitTest bundleRelease "${fixture[@]}" -Ppibzu.policy=https://pibzu.test/privacy
+"$build" testReleaseUnitTest :app:verifyReleaseBundle "${fixture[@]}" -Ppibzu.policy=https://pibzu.test/privacy
+python3 test-upload.py

@@ -275,6 +275,16 @@ REVIEW_FIELDS = (
 )
 
 
+def review_json(payload):
+    # Duplicate names can hide an earlier failed check in a signed response.
+    def unique(pairs):
+        record = dict(pairs)
+        if len(record) != len(pairs):
+            raise ValueError("Duplicate review field")
+        return record
+    return json.loads(payload, object_pairs_hook=unique)
+
+
 def _signature(secret: bytes, context: bytes, stamp: str, payload: bytes) -> str:
     return hmac.digest(secret, b".".join((context, stamp.encode(), payload)), "sha256").hex()
 
@@ -329,13 +339,15 @@ def _review(video: dict, inputs: dict[str, Path]) -> bool | None:
                     response.headers.get("X-Pibzu-Signature", ""),
                 ):
                     return None
-                result = json.loads(body)
+                result = review_json(body)
                 if result.get("nonce") != manifest["nonce"]:
                     return None
                 checks = result["checks"]
                 if any(checks.get(k) is False for k in CHECKS):
                     return False
-                return True if all(checks.get(k) is True for k in CHECKS) else None
+                if set(checks) != set(CHECKS):
+                    return None
+                return True if all(checks[k] is True for k in CHECKS) else None
         except (httpx.HTTPError, ValueError, KeyError, AttributeError, TypeError, RecursionError):
             return None
 

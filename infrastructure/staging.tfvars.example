@@ -10,6 +10,7 @@ edge_hosts             = {}
 public_launch_approved = false
 schedule_due           = false
 app_check              = false
+app_check_ids          = []
 review_url             = ""
 review_image           = ""
 review_model           = ""

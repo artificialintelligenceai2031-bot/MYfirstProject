@@ -18,7 +18,7 @@ from google.auth.transport.requests import AuthorizedSession
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from media import CHECKS, MIB, _signature
+from media import CHECKS, MIB, _signature, review_json
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 active = BoundedSemaphore(1)
@@ -77,7 +77,7 @@ def _verify(fields: dict, secret: bytes, stamp: str, signature: str):
     if not hmac.compare_digest(_signature(secret, b"review", stamp, payload), signature):
         raise HTTPException(401, "Invalid signature.")
     try:
-        data = json.loads(payload)
+        data = review_json(payload)
         if data["checks"] != list(CHECKS) or not re.fullmatch("[a-f0-9]{32}", data["nonce"]):
             raise ValueError
         checksums = {name: hashlib.file_digest(f.file, "sha256").hexdigest() for name, f in fields.items()}
@@ -129,7 +129,7 @@ def _model_request(endpoint: str, body: dict):
     with AuthorizedSession(creds) as client:
         response = client.post(endpoint, json=body, timeout=120, allow_redirects=False)
         response.raise_for_status()
-        return response.json()
+        return review_json(response.content)
 
 
 def _assess(paths: dict[str, Path], metadata: dict) -> dict:
@@ -168,10 +168,19 @@ def _assess(paths: dict[str, Path], metadata: dict) -> dict:
                 "responseSchema": {"type": "OBJECT", "properties": properties, "required": list(properties)},
             },
         })
+    if result.get("promptFeedback", {}).get("blockReason") or len(result["candidates"]) != 1:
+        raise ValueError("No single unblocked assessment.")
     candidate = result["candidates"][0]
     if candidate["finishReason"] != "STOP":
         raise RuntimeError("No complete assessment.")
-    verdict = json.loads(candidate["content"]["parts"][0]["text"])
+    parts = candidate["content"]["parts"]
+    if len(parts) != 1 or parts[0].get("thought") or any(
+        rating.get("blocked") for rating in candidate.get("safetyRatings", [])
+    ):
+        raise ValueError("Ambiguous or blocked assessment.")
+    verdict = review_json(parts[0]["text"])
+    if set(verdict) != set(properties):
+        raise ValueError("Unexpected assessment fields.")
     if not all(isinstance(verdict[k], bool) for k in MODEL_CHECKS):
         raise ValueError("Incomplete verdict.")
     if not all(isinstance(verdict[k], str) and verdict[k].strip() for k in ("speech_summary", "ocr_summary")):

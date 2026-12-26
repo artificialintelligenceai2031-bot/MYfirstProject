@@ -1,3 +1,6 @@
+import com.android.aapt.Resources.XmlElement
+import com.android.aapt.Resources.XmlNode
+import java.util.zip.ZipFile
 import java.net.URI
 
 plugins {
@@ -75,6 +78,7 @@ android {
         sourceSets.getByName("debug").manifest.srcFile("src/usb/AndroidManifest.xml")
     }
     if (phoneDemo) {
+        sourceSets.getByName("testDebug").java.srcDir("src/demoTest/java")
         sourceSets.getByName("debug") {
             manifest.srcFile("src/demo/AndroidManifest.xml")
             assets.srcDir(layout.buildDirectory.dir("generated/phoneDemo/assets"))
@@ -142,4 +146,54 @@ dependencies {
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Inspect the manifest packaged in the AAB, including contributions from SDKs.
+tasks.register("verifyReleaseBundle") {
+    dependsOn("bundleRelease")
+    val bundle = layout.buildDirectory.file("outputs/bundle/release/app-release.aab")
+    val host = releaseSettings.getValue("host")
+    val expectedVersion = android.defaultConfig.versionCode
+    inputs.file(bundle)
+    doLast {
+        fun XmlElement.children(tag: String) = childList.map { it.element }.filter { it.name == tag }
+        fun XmlElement.attr(key: String) = attributeList.singleOrNull { it.name == key }
+        fun XmlElement.text(key: String) = attr(key)?.let { it.value.ifEmpty { it.compiledItem.str.value } }
+        fun XmlElement.number(key: String) = attr(key)?.compiledItem?.prim?.intDecimalValue
+        fun XmlElement.flag(key: String) = attr(key)?.compiledItem?.prim?.booleanValue
+        ZipFile(bundle.get().asFile).use { zip ->
+            val entry = requireNotNull(zip.getEntry("base/manifest/AndroidManifest.xml"))
+            val root = zip.getInputStream(entry).use { XmlNode.parseFrom(it).element }
+            require(root.text("package") == "com.pibzu.app" && root.number("versionCode") == expectedVersion) {
+                "Release package or version mismatch"
+            }
+            val sdk = root.children("uses-sdk").single()
+            require(sdk.number("minSdkVersion") == 26 && sdk.number("targetSdkVersion") == 36) {
+                "Review SDK requirements before changing the release target"
+            }
+            val app = root.children("application").single()
+            require(app.flag("debuggable") != true && app.flag("usesCleartextTraffic") == false &&
+                app.flag("allowBackup") == false && app.attr("networkSecurityConfig") == null) {
+                "Unexpected release network, debug or backup settings"
+            }
+            val permissions = root.children("uses-permission") + root.children("uses-permission-sdk-23")
+            val allowed = setOf("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE",
+                "android.permission.USE_BIOMETRIC", "android.permission.USE_FINGERPRINT",
+                "com.google.android.providers.gsf.permission.READ_GSERVICES",
+                "android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED",
+                "android.permission.FOREGROUND_SERVICE", "com.pibzu.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+            val names = permissions.map { it.text("name") }.toSet()
+            require("android.permission.INTERNET" in names && names.all { it in allowed }) {
+                "Review release permissions: $names"
+            }
+            val main = app.children("activity").single { it.text("name") == "com.pibzu.app.MainActivity" }
+            require(main.children("intent-filter").any { filter ->
+                filter.flag("autoVerify") == true && filter.children("data").any {
+                    it.text("scheme") == "https" && it.text("host") == host && it.text("pathPrefix") == "/v/"
+                }
+            }) { "Release App Links do not match the configured host" }
+            require(zip.getEntry("base/assets/lessons.json") == null && zip.getEntry("base/dex/classes.dex") != null)
+        }
+        logger.lifecycle("Verified release bundle package, SDK, permissions, network settings and App Links")
+    }
 }

@@ -86,6 +86,8 @@ class Family @Inject constructor(val repo: Repository) : ViewModel() {
                         }
                     }
                     check(demoLessons.size in 1..config.guest_limit)
+                    categories = demoLessons.map { it.category }.distinct().map { Topic(it,it) }
+                    languages = listOf(Topic("en","English"))
                     ready = true
                     return@launch
                 }

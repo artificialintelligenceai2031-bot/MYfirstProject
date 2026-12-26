@@ -188,6 +188,7 @@ class Pibzu : Application() {
     val usage by lazy { Room.databaseBuilder(this, LocalDb::class.java, "totals.db").addMigrations(usageMigration).build().usage() }
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.PHONE_DEMO) return  // No family usage records in the offline demo.
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("remove-old-totals",
             ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<PruneWorker>(1, TimeUnit.DAYS).build())
     }

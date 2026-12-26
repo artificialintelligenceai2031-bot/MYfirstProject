@@ -59,6 +59,10 @@ The authenticated account deletion endpoint immediately disables account access,
 3. After authorization, set `GOOGLE_CLOUD_PROJECT` to the reviewed Firebase project and run `python delete_account.py --uid "$PENDING_UID" --project "$GOOGLE_CLOUD_PROJECT" --execute`. This is irreversible. It deletes pending uploads, originals, all processed revisions, video metadata, linked interactions, account records and the Firebase identity. It removes the pending request only after successful cleanup.
 4. A failure leaves the request available for another attempt. Resolve the error, repeat the dry check and retry the same UID. Verify the pending record cleared. Preserve safety reports and moderation and audit logs under their separate restricted retention schedules. Backups, provider retention and bucket soft deletion can delay physical erasure. Apply the same deletions after any restore before reopening access.
 
+## Ambiguous moderation responses
+
+A blocked prompt or rating, multiple candidates, a second output part, duplicate JSON fields or an unexpected check prevents automated clearance. Inspect the provider configuration and rescan. Do not choose a favorable answer from inconsistent responses. Explicit failed safety checks still trigger quarantine. Keep human review and independent approval in place.
+
 ## Review versions and interrupted processing
 
 Deploy both studios and the API together. Each completed scan gets a new `review_id`. Staff MP4, poster and caption URLs include that ID. A stale preview returns 404. The ID checks freshness only. Existing role, account and child access checks still apply. Viewer HLS and public catalog URLs stay unchanged.

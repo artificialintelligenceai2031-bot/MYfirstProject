@@ -471,13 +471,14 @@ def firebase_verifiers(monkeypatch):
     monkeypatch.delenv("PIBZU_AUTOMATION_EMAIL", raising=False)
     monkeypatch.delenv("PIBZU_SCHEDULER_EMAIL", raising=False)
     monkeypatch.setenv("PIBZU_APP_CHECK", "1")
+    monkeypatch.setenv("PIBZU_APP_CHECK_IDS", "1:111:android:abcd,1:111:web:1234")
     monkeypatch.setattr(firebase_admin, "get_app", Mock())
     verify = Mock(return_value={
         "uid": "test-user", "auth_time": int(time()), "email_verified": True,
         "firebase": {"sign_in_provider": "google.com"},
         "roles": ["moderator", "creator", "automation"], "adult_verified": "true",
     })
-    attest = Mock(return_value={"app_id": "test-app"})
+    attest = Mock(return_value={"app_id": "1:111:android:abcd"})
     monkeypatch.setattr(auth, "verify_id_token", verify)
     monkeypatch.setattr(app_check, "verify_token", attest)
     return verify, attest
@@ -1204,5 +1205,27 @@ def test_recover_stopped_worker(client, monkeypatch):
 def test_normal_server_refuses_emulator_tokens(monkeypatch):
     monkeypatch.setenv("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099")
     with pytest.raises(RuntimeError, match="Firebase Auth emulator"):
+        with TestClient(app):
+            pass
+
+
+def test_registered_app_required(client, firebase_verifiers):
+    _, attest = firebase_verifiers
+    for claims in ({}, {"app_id": None}, {"app_id": ["1:111:web:1234"]},
+                   {"app_id": "1:111:web:abcd"}, {"app_id": "1:111:android:abcd0"}):
+        attest.return_value = claims
+        assert client.get("me", headers=SIGNED).status_code == 401
+    with unit() as db:
+        assert db.get("users", "test-user") is None
+    attest.return_value = {"app_id": "1:111:web:1234"}
+    assert client.get("me", headers=SIGNED).status_code == 200
+
+
+@pytest.mark.parametrize("enabled,ids", [("1",""), ("1","*"), ("1","1:111:web:abcd,"),
+                                         ("true","1:111:web:abcd")])
+def test_bad_app_check_config_blocks_startup(monkeypatch, enabled, ids):
+    monkeypatch.setenv("PIBZU_APP_CHECK", enabled)
+    monkeypatch.setenv("PIBZU_APP_CHECK_IDS", ids)
+    with pytest.raises(ValueError, match="PIBZU_APP_CHECK"):
         with TestClient(app):
             pass

@@ -34,7 +34,7 @@ keytool -list -v -keystore "$UPLOAD_KEY" -alias pibzu-upload
 ```
 
 3. Register the app with Firebase. Enable Google as the sign-in provider. Match the project, package and web OAuth client. Register SHA-1 and SHA-256 for the relevant test and Play signing certificates in their respective environments. The certificate on a Play-delivered build can differ from the upload certificate. Configure HTTPS `/.well-known/assetlinks.json` with the production **app-signing** SHA-256 fingerprint and package, then [verify App Links](https://developer.android.com/training/app-links/verify-android-applinks). Do not publish development fingerprints on production domains.
-   Register the Android app in Firebase App Check with Play Integrity and link its Play Console project. Use a Play internal test track with a registered signing fingerprint. With `PIBZU_APP_CHECK=1` on an isolated backend, check that a signed-in parent can switch profiles and play protected media. Verify that omitting or altering the App Check token yields HTTP 401 for protected endpoints. Check guest playback separately. Verify all clients before requiring attestation on a shared backend.
+   Register the Android app in Firebase App Check with Play Integrity and link its Play Console project. Use a Play internal test track with a registered signing fingerprint. With `PIBZU_APP_CHECK=1` and the [approved App IDs](../infrastructure/README.md#configure-app-check-before-traffic) on an isolated backend, check that a signed-in parent can switch profiles and play protected media. Verify that omitting or altering the App Check token yields HTTP 401 for protected endpoints. Check guest playback separately. Verify all clients before requiring attestation on a shared backend.
 
    Supply `pibzu.api`, `pibzu.host`, `pibzu.policy`, `pibzu.webClientId`, `pibzu.firebaseAppId`, `pibzu.firebaseApiKey` and `pibzu.firebaseProject` through local Gradle properties. The build checks required values and formats. It cannot confirm domain ownership, Firebase registration or signing. CI uses synthetic values in `android-app/check-release.sh` for compilation only. Never distribute that bundle.
 
@@ -42,8 +42,10 @@ keytool -list -v -keystore "$UPLOAD_KEY" -alias pibzu-upload
 
 ```sh
 cd android-app
-./gradlew --no-daemon test lint assembleDebug bundleRelease
+./gradlew --no-daemon test lint assembleDebug :app:verifyReleaseBundle
 ```
+
+The bundle task inspects the packaged protobuf manifest. It checks the package, version code, SDK levels, verified HTTPS link, permission list, cleartext and backup settings. Review any SDK permission changes before changing the allowlist. Existing permissions include biometric and fingerprint APIs from Android credentials, Google services configuration access, connectivity and background work. Confirm what is actually used on a device.
 
 5. When Gradle emits an unsigned AAB, sign it **once** on the signing host. `SIGNED_AAB` must be a fresh artifact path. Do not use APK signing commands for bundles. If release signing is already configured, verify that artifact directly.
 
@@ -54,6 +56,14 @@ jarsigner -verify -verbose -certs "$SIGNED_AAB"
 keytool -printcert -jarfile "$SIGNED_AAB"
 sha256sum "$SIGNED_AAB"
 ```
+
+For an externally signed copy, preserve the exact unsigned bundle from the successful verification step. Obtain the approved upload certificate SHA-256 fingerprint independently from the operator. From `android-app` run the following with JDK 17.
+
+```sh
+java VerifyUpload.java app/build/outputs/bundle/release/app-release.aab "$SIGNED_AAB" "$APPROVED_UPLOAD_SHA256"
+```
+
+The verifier checks the certificate, signed entries and byte equality of the payload against the original. It never asks for a private key. CI exercises this comparison with an ephemeral test certificate and synthetic app settings. Never submit the fixture or copy the fingerprint from an untrusted candidate.
 
 Check the signer fingerprint against the approved upload certificate and investigate verification warnings. Keep the signed artifact, checksums, provenance, mapping files, test results and approvals in restricted release storage. Never commit release keys or publish debug builds to families.
 

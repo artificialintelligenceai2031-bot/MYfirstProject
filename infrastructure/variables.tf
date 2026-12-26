@@ -45,6 +45,15 @@ variable "app_check" {
   type        = bool
   default     = false
 }
+variable "app_check_ids" {
+  description = "Exact Firebase App IDs for approved Android, viewer and studio clients."
+  type        = set(string)
+  default     = []
+  validation {
+    condition     = alltrue([for id in var.app_check_ids : can(regex("^1:[0-9]+:(android|web):[0-9A-Fa-f]+$", id))])
+    error_message = "Use Firebase Android or web App IDs, without wildcards."
+  }
+}
 variable "schedule_due" {
   description = "Invoke publish-due for approved, previously scheduled content only."
   type        = bool
